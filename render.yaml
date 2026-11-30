@@ -1,26 +1,4 @@
 services:
-  # MySQL auto-hébergé sur Render : le disque est indispensable pour conserver les données.
-  - type: pserv
-    name: alygne-mysql
-    runtime: docker
-    plan: 0.5c-512mb
-    region: frankfurt
-    dockerfilePath: ./Dockerfile.mysql
-    dockerContext: .
-    disk:
-      name: mysql-data
-      mountPath: /var/lib/mysql
-      sizeGB: 1
-    envVars:
-      - key: MYSQL_DATABASE
-        value: cours_alygne_auth
-      - key: MYSQL_USER
-        value: alygne_app
-      - key: MYSQL_PASSWORD
-        generateValue: true
-      - key: MYSQL_ROOT_PASSWORD
-        generateValue: true
-
   - type: web
     name: alygne-api
     runtime: node
@@ -47,24 +25,19 @@ services:
           envVarKey: RENDER_EXTERNAL_URL
       - key: TRUST_PROXY
         value: "1"
+      # TiDB Cloud Starter fournit ces paramètres après la création du cluster.
       - key: DB_HOST
-        fromService:
-          type: pserv
-          name: alygne-mysql
-          property: host
+        sync: false
       - key: DB_PORT
-        value: "3306"
+        value: "4000"
       - key: DB_NAME
         value: cours_alygne_auth
       - key: DB_USER
-        value: alygne_app
+        sync: false
       - key: DB_PASSWORD
-        fromService:
-          type: pserv
-          name: alygne-mysql
-          envVarKey: MYSQL_PASSWORD
+        sync: false
       - key: DB_SSL
-        value: "false"
+        value: "true"
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
