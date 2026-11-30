@@ -25,9 +25,22 @@ export default function MiseEnPagePublique({ children }) {
       <header className="top">
         <div className="wrap">
           <Logo />
-          <nav className={`nav${ouvert ? ' open' : ''}`} onClick={() => setOuvert(false)}>
+          <nav id="navigation-principale" className={`nav${ouvert ? ' open' : ''}`} onClick={() => setOuvert(false)}>
             <NavLink to="/" end>Accueil</NavLink>
             <NavLink to="/cours">Cours</NavLink>
+            <div className="nav-actions">
+              {connecte ? (
+                <>
+                  <Link className="btn btn-sun btn-sm" to={ACCUEIL_PAR_ROLE[roleActuel()] ?? '/'}>Mon espace</Link>
+                  <Link className="btn btn-ghost btn-sm" to="/" onClick={seDeconnecter}>Se déconnecter</Link>
+                </>
+              ) : (
+                <>
+                  <Link className="btn btn-ghost btn-sm" to="/register">S'inscrire</Link>
+                  <Link className="btn btn-sun btn-sm" to="/login">Se connecter</Link>
+                </>
+              )}
+            </div>
           </nav>
           <div className="acts">
             {connecte ? (
@@ -41,7 +54,14 @@ export default function MiseEnPagePublique({ children }) {
                 <Link className="btn btn-sun btn-sm" to="/login">Se connecter</Link>
               </>
             )}
-            <button className="burger" aria-label="Menu" onClick={() => setOuvert(!ouvert)}>☰</button>
+            <button
+              className="burger"
+              type="button"
+              aria-label={ouvert ? 'Fermer le menu' : 'Ouvrir le menu'}
+              aria-expanded={ouvert}
+              aria-controls="navigation-principale"
+              onClick={() => setOuvert(!ouvert)}
+            >☰</button>
           </div>
         </div>
       </header>
