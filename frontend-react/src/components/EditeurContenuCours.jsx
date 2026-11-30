@@ -4,7 +4,7 @@ import { creerLeconModule, creerModuleCours, obtenirCours } from '../api.js'
 export default function EditeurContenuCours({ cours }) {
   const [ouvert, setOuvert] = useState(false)
   const [modules, setModules] = useState(cours.modules ?? [])
-  const [moduleId, setModuleId] = useState('')
+  const [moduleId, setModuleId] = useState(cours.modules?.[0]?.id ?? '')
   const [titreModule, setTitreModule] = useState('')
   const [descriptionModule, setDescriptionModule] = useState('')
   const [titreLecon, setTitreLecon] = useState('')
@@ -15,13 +15,18 @@ export default function EditeurContenuCours({ cours }) {
 
   useEffect(() => {
     setModules(cours.modules ?? [])
+    setModuleId((current) => cours.modules?.some((module) => module.id === current) ? current : (cours.modules?.[0]?.id ?? ''))
   }, [cours.id, cours.modules])
 
   useEffect(() => {
     if (!ouvert || !cours.published || modules.length) return
     let actif = true
     obtenirCours(cours.id).then((resultat) => {
-      if (actif) setModules(resultat.modules ?? [])
+      if (actif) {
+        const modulesCharges = resultat.modules ?? []
+        setModules(modulesCharges)
+        setModuleId((current) => modulesCharges.some((module) => module.id === current) ? current : (modulesCharges[0]?.id ?? ''))
+      }
     }).catch(() => {})
     return () => { actif = false }
   }, [ouvert, cours.id, cours.published, modules.length])
@@ -49,26 +54,39 @@ export default function EditeurContenuCours({ cours }) {
     } catch (error) { setErreur(error.message) } finally { setChargement(false) }
   }
 
+  const nombreLecons = modules.reduce((total, module) => total + (module.lessons?.length ?? 0), 0)
+
   return <div className="course-content-editor">
-    <button type="button" className="btn btn-ghost btn-sm" aria-expanded={ouvert} onClick={() => { setErreur(''); setMessage(''); setOuvert((value) => !value) }}>
-      {ouvert ? 'Fermer le programme' : 'Gérer le programme'}
+    <button type="button" className="btn btn-ghost btn-sm course-program-toggle" aria-expanded={ouvert} onClick={() => { setErreur(''); setMessage(''); setOuvert((value) => !value) }}>
+      <span aria-hidden="true">▤</span>{ouvert ? 'Fermer le programme' : 'Organiser le programme'}
+      <span className="course-program-count">{modules.length} modules</span>
     </button>
     {ouvert && <div className="course-content-editor-panel">
-      <h4>Programme de la formation</h4>
-      {modules.length > 0 ? <ul className="course-content-list">{modules.map((module) => <li key={module.id}><strong>{module.title}</strong><span>{module.lessons?.length ?? 0} leçon(s)</span></li>)}</ul> : <p className="sm muted">Aucun module pour le moment. Commencez par en ajouter un.</p>}
-      <form onSubmit={ajouterModule} className="course-content-form">
-        <h5>Ajouter un module</h5>
-        <label className="field"><span>Titre du module</span><input required minLength={2} maxLength={160} value={titreModule} onChange={(event) => setTitreModule(event.target.value)} placeholder="Ex. Les bases" /></label>
-        <label className="field"><span>Description (facultative)</span><textarea maxLength={10000} rows={2} value={descriptionModule} onChange={(event) => setDescriptionModule(event.target.value)} /></label>
-        <button className="btn btn-ghost btn-sm" disabled={chargement}>Ajouter le module</button>
-      </form>
-      {modules.length > 0 && <form onSubmit={ajouterLecon} className="course-content-form">
-        <h5>Ajouter une leçon</h5>
-        <label className="field"><span>Module</span><select required value={moduleId} onChange={(event) => setModuleId(event.target.value)}><option value="">Choisir un module</option>{modules.map((module) => <option key={module.id} value={module.id}>{module.title}</option>)}</select></label>
-        <label className="field"><span>Titre de la leçon</span><input required minLength={2} maxLength={160} value={titreLecon} onChange={(event) => setTitreLecon(event.target.value)} /></label>
-        <label className="field"><span>Texte ou lien vidéo</span><textarea maxLength={50000} rows={4} value={contenuLecon} onChange={(event) => setContenuLecon(event.target.value)} placeholder="Texte pédagogique ou URL https://… d’une vidéo" /><small className="muted">Les liens YouTube, Vimeo et les fichiers MP4, WebM ou OGG sont lus dans le cours.</small></label>
-        <button className="btn btn-sun btn-sm" disabled={chargement || !moduleId}>Ajouter la leçon</button>
-      </form>}
+      <div className="course-program-header">
+        <div><span className="section-kicker">STRUCTURE DU COURS</span><h4>Votre programme</h4><p className="muted">Organisez les thèmes, puis ajoutez les leçons à chaque module.</p></div>
+        <div className="course-program-stats"><strong>{String(modules.length).padStart(2, '0')}</strong><span>modules</span><i /><strong>{String(nombreLecons).padStart(2, '0')}</strong><span>leçons</span></div>
+      </div>
+      {modules.length > 0 ? <ol className="course-module-list">{modules.map((module, index) => <li className={`course-module-card${module.id === moduleId ? ' is-selected' : ''}`} key={module.id}>
+        <span className="course-module-number">{String(index + 1).padStart(2, '0')}</span>
+        <div className="course-module-copy"><strong>{module.title}</strong>{module.description && <p>{module.description}</p>}<span>{module.lessons?.length ?? 0} {(module.lessons?.length ?? 0) === 1 ? 'leçon' : 'leçons'}</span></div>
+        <button type="button" className="btn btn-ghost btn-sm course-module-select" aria-pressed={module.id === moduleId} onClick={() => { setModuleId(module.id); document.getElementById(`lesson-form-${cours.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }}>{module.id === moduleId ? 'Sélectionné' : 'Ajouter une leçon'}</button>
+      </li>)}</ol> : <div className="course-module-empty"><span aria-hidden="true">＋</span><div><strong>Votre programme commence ici</strong><p className="muted">Créez le premier module pour structurer cette formation.</p></div></div>}
+      <p className="course-module-delete-note">La suppression d’un module n’est pas encore disponible. Les modules déjà créés sont conservés dans le cours.</p>
+      <div className="course-editor-forms-grid">
+        <form onSubmit={ajouterModule} className="course-content-form course-module-form">
+          <span className="section-kicker">ÉTAPE 01</span><h5>Ajouter un module</h5>
+          <label className="field"><span>Titre du module</span><input required minLength={2} maxLength={160} value={titreModule} onChange={(event) => setTitreModule(event.target.value)} placeholder="Ex. Les bases du design" /></label>
+          <label className="field"><span>Description <em>facultative</em></span><textarea maxLength={10000} rows={2} value={descriptionModule} onChange={(event) => setDescriptionModule(event.target.value)} placeholder="Ce que les apprenants vont découvrir…" /></label>
+          <button className="btn btn-sun btn-sm" disabled={chargement}>{chargement ? 'Enregistrement…' : '＋ Ajouter ce module'}</button>
+        </form>
+        {modules.length > 0 && <form id={`lesson-form-${cours.id}`} onSubmit={ajouterLecon} className="course-content-form course-lesson-form">
+          <span className="section-kicker">ÉTAPE 02</span><h5>Créer une leçon</h5>
+          <label className="field"><span>Module</span><select required value={moduleId} onChange={(event) => setModuleId(event.target.value)}><option value="">Choisir un module</option>{modules.map((module) => <option key={module.id} value={module.id}>{module.title}</option>)}</select></label>
+          <label className="field"><span>Titre de la leçon</span><input required minLength={2} maxLength={160} value={titreLecon} onChange={(event) => setTitreLecon(event.target.value)} placeholder="Ex. Comprendre les fondamentaux" /></label>
+          <label className="field"><span>Texte ou lien vidéo</span><textarea maxLength={50000} rows={3} value={contenuLecon} onChange={(event) => setContenuLecon(event.target.value)} placeholder="Texte pédagogique ou URL https://… d’une vidéo" /><small className="muted">YouTube, Vimeo et les vidéos MP4, WebM ou OGG sont pris en charge.</small></label>
+          <button className="btn btn-ghost btn-sm" disabled={chargement || !moduleId}>{chargement ? 'Enregistrement…' : '＋ Ajouter la leçon'}</button>
+        </form>}
+      </div>
       {erreur && <p className="chip coral course-content-feedback" role="alert">{erreur}</p>}
       {message && <p className="chip teal course-content-feedback" role="status">{message}</p>}
       <p className="sm muted course-content-limit">Les médias doivent être hébergés sur un service externe et accessibles par URL HTTPS.</p>
