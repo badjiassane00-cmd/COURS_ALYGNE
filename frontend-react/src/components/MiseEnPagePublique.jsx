@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { deconnecter, roleActuel, estConnecte } from '../api.js'
 import { ACCUEIL_PAR_ROLE } from '../router/roles.js'
@@ -14,6 +14,19 @@ function Logo({ clair }) {
 export default function MiseEnPagePublique({ children }) {
   const [ouvert, setOuvert] = useState(false)
   const [connecte, setConnecte] = useState(estConnecte())
+
+  useEffect(() => {
+    if (!ouvert) return undefined
+    const fermerAvecEchap = (event) => {
+      if (event.key === 'Escape') setOuvert(false)
+    }
+    document.body.classList.add('menu-mobile-ouvert')
+    window.addEventListener('keydown', fermerAvecEchap)
+    return () => {
+      document.body.classList.remove('menu-mobile-ouvert')
+      window.removeEventListener('keydown', fermerAvecEchap)
+    }
+  }, [ouvert])
 
   function seDeconnecter() {
     void deconnecter().catch(() => {})
@@ -61,10 +74,18 @@ export default function MiseEnPagePublique({ children }) {
               aria-expanded={ouvert}
               aria-controls="navigation-principale"
               onClick={() => setOuvert(!ouvert)}
-            >☰</button>
+            >{ouvert ? '×' : '☰'}</button>
           </div>
         </div>
       </header>
+      {ouvert && (
+        <button
+          className="mobile-menu-backdrop"
+          type="button"
+          aria-label="Fermer le menu"
+          onClick={() => setOuvert(false)}
+        />
+      )}
       {children}
       <footer className="f">
         <div className="wrap">
