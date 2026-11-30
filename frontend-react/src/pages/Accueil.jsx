@@ -14,6 +14,7 @@ export default function Accueil() {
   const [cours, setCours] = useState([])
   const [chargement, setChargement] = useState(true)
   const [erreur, setErreur] = useState('')
+  const formationVedette = cours[0]
   const formateurs = [...new Map(cours.filter((course) => course.formateur && course.formateur !== 'Équipe NetSchool').map((course) => [course.formateur, { nom: course.formateur, cours: [] }])).values()]
   for (const course of cours) {
     const formateur = formateurs.find((item) => item.nom === course.formateur)
@@ -30,35 +31,34 @@ export default function Accueil() {
   }, [])
 
   return <>
-    <section className="hero netschool-hero">
+    <section className="hero netschool-hero home-editorial-hero">
       <div className="wrap netschool-hero-grid">
         <div className="netschool-hero-copy">
-          <span className="eyebrow-pill"><span aria-hidden="true">✦</span> Apprendre, enseigner, progresser</span>
-          <h1>Le savoir <span>sans frontières.</span></h1>
-          <p className="lead">Découvrez des formations conçues par des enseignants passionnés. Apprenez en vidéo, échangez en direct et avancez à votre rythme.</p>
+          <span className="eyebrow-pill"><span aria-hidden="true">✳</span> LA PLATEFORME POUR APPRENDRE ET TRANSMETTRE</span>
+          <h1>Le savoir<br /><span>sans frontières.</span></h1>
+          <p className="lead">Des cours créés par des formateurs, des leçons à votre rythme et des rencontres en direct pour apprendre ensemble.</p>
           <div className="row netschool-hero-actions">
-            <Link className="btn btn-sun" to="/cours">Explorer les formations <span aria-hidden="true">→</span></Link>
-            <Link className="btn btn-ghost" to="/register">Créer un compte</Link>
+            <Link className="btn btn-sun" to="/cours">Trouver mon prochain cours <span aria-hidden="true">↗</span></Link>
+            <Link className="btn btn-ghost" to="/register">Partager mon savoir</Link>
           </div>
-          <p className="netschool-trust-line"><span aria-hidden="true">✓</span> Un catalogue accessible, pensé pour apprendre partout.</p>
+          <p className="netschool-trust-line"><span aria-hidden="true">✳</span> NETSCHOOL — LE SAVOIR SANS FRONTIÈRES</p>
         </div>
 
-        <div className="netschool-hero-art" aria-label="Aperçu d’une formation NetSchool">
-          <div className="hero-orbit hero-orbit-one" /><div className="hero-orbit hero-orbit-two" />
-          <div className="hero-learning-card">
-            <div className="hero-window-bar"><span /><span /><span /><b>NETSCHOOL&nbsp; / &nbsp;APPRENDRE</b></div>
-            <div className="hero-learning-content">
-              <div className="hero-course-preview">
-                <span className="hero-preview-icon" aria-hidden="true">N</span>
-                <span className="hero-preview-tag">FORMATION EN LIGNE</span>
-                <span className="hero-preview-play" aria-hidden="true">▶</span>
-              </div>
-              <div className="hero-preview-copy"><span className="hero-skeleton-line short" /><span className="hero-skeleton-line" /><span className="hero-skeleton-line medium" /></div>
-              <div className="hero-learning-footer"><span className="hero-avatar">NS</span><span>Une nouvelle compétence, à votre rythme</span></div>
+        <div className="home-featured-visual" aria-label="Formation à découvrir">
+          <span className="home-featured-index">NETSCHOOL&nbsp; / &nbsp;01</span>
+          {formationVedette ? <Link className="home-featured-card" to={`/cours/${formationVedette.id}`} aria-label={`Découvrir ${formationVedette.titre}`}>
+            <div className={`home-featured-cover cover ${formationVedette.k}${formationVedette.img_url ? ' has-image' : ''}`}>
+              {formationVedette.img_url && <img className="course-image" src={formationVedette.img_url} alt="" fetchPriority="high" decoding="async" onError={(event) => { event.currentTarget.parentElement.classList.remove('has-image'); event.currentTarget.remove() }} />}
+              <span className="home-featured-letter" aria-hidden="true">{formationVedette.lettre}</span>
+              <span className="home-featured-category">{formationVedette.categorie || 'FORMATION'}</span>
+              <span className="home-featured-arrow" aria-hidden="true">↗</span>
             </div>
-          </div>
-          <div className="hero-float-note hero-note-live"><span className="live-dot" /> Cours en direct</div>
-          <div className="hero-float-note hero-note-learning"><span aria-hidden="true">↗</span> Votre prochain chapitre vous attend</div>
+            <div className="home-featured-caption"><span className="section-kicker">À LA UNE · {formationVedette.formateur}</span><h2>{formationVedette.titre}</h2><span className="home-featured-link">Découvrir le cours <b aria-hidden="true">↗</b></span></div>
+          </Link> : <div className="home-featured-card home-featured-empty">
+            <div className="home-featured-cover home-featured-placeholder"><span aria-hidden="true">N</span><i /><i /><i /></div>
+            <div className="home-featured-caption"><span className="section-kicker">LE CATALOGUE NETSCHOOL</span><h2>{chargement ? 'Les prochaines formations arrivent.' : 'Votre prochaine idée commence ici.'}</h2><span className="home-featured-link">{chargement ? 'Chargement du catalogue…' : 'Explorer les cours'} <b aria-hidden="true">↗</b></span></div>
+          </div>}
+          <span className="home-featured-side-note">APPRENDRE · PRATIQUER · PROGRESSER</span>
         </div>
       </div>
       <div className="netschool-hero-glow" aria-hidden="true" />
@@ -67,7 +67,7 @@ export default function Accueil() {
     <section className="netschool-feature-section">
       <div className="wrap">
         <div className="section-heading">
-          <div><span className="section-kicker">UNE AUTRE FAÇON D’APPRENDRE</span><h2>La formation s’adapte à vous.</h2></div>
+          <div><span className="section-kicker">01 — UNE AUTRE FAÇON D’APPRENDRE</span><h2>La formation s’adapte à vous.</h2></div>
           <p className="muted">Un espace simple pour découvrir, apprendre et partager ses connaissances.</p>
         </div>
         <div className="grid g3 netschool-benefits">
@@ -82,7 +82,7 @@ export default function Accueil() {
     <section className="netschool-catalog-section">
       <div className="wrap">
         <div className="section-heading">
-          <div><span className="section-kicker">APPRENEZ QUELQUE CHOSE DE NOUVEAU</span><h2>À découvrir sur NetSchool</h2></div>
+          <div><span className="section-kicker">02 — FORMATIONS SÉLECTIONNÉES</span><h2>À découvrir sur NetSchool</h2></div>
           <Link className="btn btn-ghost" to="/cours">Tout le catalogue <span aria-hidden="true">→</span></Link>
         </div>
         {chargement && <div className="grid g3" aria-label="Chargement des formations"><div className="course-skeleton" /><div className="course-skeleton" /><div className="course-skeleton" /></div>}
@@ -95,7 +95,7 @@ export default function Accueil() {
     {formateurs.length > 0 && <section className="netschool-teachers-section">
       <div className="wrap">
         <div className="section-heading">
-          <div><span className="section-kicker">CEUX QUI PARTAGENT LEUR SAVOIR</span><h2>Des formateurs, des expériences.</h2></div>
+          <div><span className="section-kicker">03 — LES VOIX DE NETSCHOOL</span><h2>Des formateurs, des expériences.</h2></div>
           <p className="muted">Découvrez les enseignants et les sujets qu’ils proposent sur NetSchool.</p>
         </div>
         <div className="grid g3 netschool-teachers-grid">
@@ -112,7 +112,7 @@ export default function Accueil() {
 
     <section className="netschool-how-section">
       <div className="wrap netschool-how-card">
-        <div><span className="section-kicker">VOTRE PARCOURS COMMENCE ICI</span><h2>Apprendre devient plus simple.</h2><p>Explorez le catalogue, choisissez une formation et retrouvez vos leçons dans votre espace personnel.</p></div>
+        <div><span className="section-kicker">04 — VOTRE PARCOURS</span><h2>Apprendre devient plus simple.</h2><p>Explorez le catalogue, choisissez une formation et retrouvez vos leçons dans votre espace personnel.</p></div>
         <div className="netschool-how-steps">
           <div><span>01</span><p><b>Explorez</b><small>Parcourez les cours et leurs programmes.</small></p></div>
           <div><span>02</span><p><b>Inscrivez-vous</b><small>Rejoignez les formations qui vous intéressent.</small></p></div>
