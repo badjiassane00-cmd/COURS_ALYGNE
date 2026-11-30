@@ -19,10 +19,7 @@ services:
           name: alygne-api
           envVarKey: RENDER_EXTERNAL_URL
       - key: FRONTEND_URL
-        fromService:
-          type: web
-          name: alygne-frontend
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://netschool-yy8u.onrender.com
       - key: TRUST_PROXY
         value: "1"
       # TiDB Cloud Starter fournit ces paramètres après la création du cluster.
