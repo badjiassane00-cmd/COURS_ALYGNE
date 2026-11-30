@@ -105,7 +105,4 @@ export function assertSafeProductionConfiguration(): void {
   if (env.MAIL_DRIVER !== 'smtp') {
     throw new Error('MAIL_DRIVER=smtp est obligatoire en production.')
   }
-  if (!env.EMAIL_VERIFICATION_REQUIRED) {
-    throw new Error('EMAIL_VERIFICATION_REQUIRED=true est obligatoire en production.')
-  }
 }
