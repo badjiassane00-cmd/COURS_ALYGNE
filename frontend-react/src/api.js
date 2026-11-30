@@ -4,7 +4,17 @@ let renouvellementEnCours = null
 async function lireReponse(reponse, messageErreur) {
   const json = await reponse.json().catch(() => ({}))
   if (!reponse.ok || !json.success) {
-    throw new Error(json.error?.message || messageErreur)
+    const message = json.error?.message || messageErreur
+    const requestId = json.request_id
+    const error = new Error(
+      reponse.status >= 500
+        ? `${message}${requestId ? ` (référence ${requestId})` : ''}. Consultez les logs du backend.`
+        : message,
+    )
+    error.status = reponse.status
+    error.code = json.error?.code
+    error.requestId = requestId
+    throw error
   }
   return json
 }
@@ -165,6 +175,21 @@ export async function modifierCours(id, input) {
 export async function supprimerCours(id) {
   return (await requeteAuthentifiee(`/api/courses/${id}`, { method: 'DELETE' })).data
 }
+export async function creerModuleCours(courseId, input) {
+  return (await requeteAuthentifiee(`/api/courses/${courseId}/modules`, {
+    method: 'POST', body: JSON.stringify(input),
+  })).data
+}
+export async function creerLeconModule(moduleId, input) {
+  return (await requeteAuthentifiee(`/api/courses/modules/${moduleId}/lessons`, {
+    method: 'POST', body: JSON.stringify(input),
+  })).data
+}
+export async function mettreAJourProgressionLecon(enrollmentId, lessonId, progressPercent) {
+  return (await requeteAuthentifiee(`/api/enrollments/${enrollmentId}/lessons/${lessonId}/progress`, {
+    method: 'PUT', body: JSON.stringify({ progress_percent: progressPercent }),
+  })).data
+}
 
 export async function obtenirApprenantsCours(courseId) {
   const resultat = await requeteAuthentifiee(`/api/courses/${courseId}/enrollments`)
@@ -200,11 +225,20 @@ export async function obtenirEvenementsSecuriteUtilisateur(id) {
   return (await requeteAuthentifiee(`/api/users/${id}/security-events`)).data
 }
 
-export async function demarrerLive(courseId, access_mode) {
-  return (await requeteAuthentifiee(`/api/live/courses/${courseId}/live`, { method: 'POST', body: JSON.stringify({ access_mode }) })).data
+export async function demarrerLive(courseId, access_mode, scheduled_at = null) {
+  return (await requeteAuthentifiee(`/api/live/courses/${courseId}/live`, {
+    method: 'POST',
+    body: JSON.stringify({ access_mode, ...(scheduled_at ? { scheduled_at } : {}) }),
+  })).data
 }
 export async function obtenirLiveCours(courseId) {
   return (await fetch(`${URL_API}/api/live/courses/${courseId}/live`).then((r) => lireReponse(r, 'Impossible de charger le live.'))).data
+}
+export async function listerLivesProgrammes() {
+  return (await fetch(`${URL_API}/api/live/upcoming`).then((r) => lireReponse(r, 'Impossible de charger les directs programmés.'))).data
+}
+export async function activerLiveProgramme(sessionId) {
+  return (await requeteAuthentifiee(`/api/live/${sessionId}/start`, { method: 'POST' })).data
 }
 export async function rejoindreLive(sessionId) {
   return (await requeteAuthentifiee(`/api/live/${sessionId}/join`, { method: 'POST' })).data

@@ -36,10 +36,10 @@ export default function Inscription() {
   return (
     <div className="auth">
       <div className="side">
-        <Link className="logo" to="/"><i style={{ background: '#fff' }}>☀</i>Alygne</Link>
+        <Link className="logo" to="/"><i aria-hidden="true">N</i>NetSchool</Link>
         <div>
-          <h2 style={{ maxWidth: '14ch' }}>Votre prochain cours commence ici.</h2>
-          <p style={{ marginTop: 12, maxWidth: '34ch' }}>Achetez, suivez et terminez vos formations à votre rythme.</p>
+          <h2 style={{ maxWidth: '14ch' }}>Le savoir sans frontières.</h2>
+          <p style={{ marginTop: 12, maxWidth: '34ch' }}>Rejoignez une communauté qui partage le goût d’apprendre et de transmettre.</p>
         </div>
         <span />
       </div>

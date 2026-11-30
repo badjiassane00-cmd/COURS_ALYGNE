@@ -16,7 +16,7 @@ const FORMULAIRE_INITIAL = {
   password_confirmation: '',
   role: 'learner',
   is_active: true,
-  email_verified: true,
+  email_verified: false,
 }
 
 function dateLisible(value) {
@@ -25,7 +25,7 @@ function dateLisible(value) {
   return Number.isNaN(date.getTime()) ? 'Date inconnue' : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
+export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRoleTotalsChange }) {
   const [utilisateurs, setUtilisateurs] = useState([])
   const [pagination, setPagination] = useState({ page: 1, per_page: 20, total: 0, total_pages: 0 })
   const [page, setPage] = useState(1)
@@ -47,6 +47,16 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
   const [evenements, setEvenements] = useState([])
   const [chargementDetail, setChargementDetail] = useState(false)
   const [version, setVersion] = useState(0)
+  const [confirmation, setConfirmation] = useState(null)
+
+  useEffect(() => {
+    if (!confirmation) return undefined
+    function fermerAvecEchap(event) {
+      if (event.key === 'Escape') setConfirmation(null)
+    }
+    window.addEventListener('keydown', fermerAvecEchap)
+    return () => window.removeEventListener('keydown', fermerAvecEchap)
+  }, [confirmation])
 
   useEffect(() => {
     let actif = true
@@ -65,12 +75,28 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
         if (!actif) return
         setUtilisateurs(resultat.utilisateurs)
         setPagination(resultat.pagination ?? { page, per_page: 20, total: resultat.utilisateurs.length, total_pages: 1 })
-        onTotalChange?.(resultat.pagination?.total ?? resultat.utilisateurs.length)
       })
       .catch((error) => { if (actif) setErreur(error.message) })
       .finally(() => { if (actif) setChargement(false) })
     return () => { actif = false }
   }, [page, rechercheAppliquee, roleFiltre, actifFiltre, verifieFiltre, version, onTotalChange])
+
+  useEffect(() => {
+    let actif = true
+    Promise.all([
+      listerUtilisateurs({ page: 1, per_page: 1 }),
+      listerUtilisateurs({ page: 1, per_page: 1, role: 'learner' }),
+      listerUtilisateurs({ page: 1, per_page: 1, role: 'teacher' }),
+    ])
+      .then(([tous, apprenants, formateurs]) => {
+        if (actif) {
+          onTotalChange?.(tous.pagination?.total ?? null)
+          onRoleTotalsChange?.({ apprenants: apprenants.pagination?.total ?? null, formateurs: formateurs.pagination?.total ?? null })
+        }
+      })
+      .catch(() => { if (actif) { onTotalChange?.(null); onRoleTotalsChange?.(null) } })
+    return () => { actif = false }
+  }, [version, onTotalChange, onRoleTotalsChange])
 
   async function creerCompte(event) {
     event.preventDefault()
@@ -100,8 +126,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
     }
   }
 
-  async function changerRole(utilisateur) {
-    const role = rolesChoisis[utilisateur.id] ?? utilisateur.role
+  async function changerRole(utilisateur, role) {
     if (role === utilisateur.role) return
     setActionEnCours(`${utilisateur.id}:role`)
     setErreur('')
@@ -187,7 +212,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
         </button>
       </div>
 
-      {erreur && <p role="alert" className="chip coral admin-notice">{erreur}</p>}
+      {erreur && <div role="alert" className="chip coral admin-notice"><span>{erreur}</span><button type="button" className="btn btn-ghost btn-sm" onClick={() => setVersion((current) => current + 1)}>Réessayer</button></div>}
       {message && <p role="status" className="chip teal admin-notice">{message}</p>}
 
       {formulaireOuvert && <form className="card admin-create-form" onSubmit={creerCompte}>
@@ -215,7 +240,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
         </div>
       </div>
 
-      <div className="card tw admin-user-table">
+      <div className="card tw admin-user-table" aria-busy={chargement}>
         {chargement ? <p className="muted">Chargement des comptes…</p> : utilisateurs.length === 0 ? <p className="muted">Aucun utilisateur ne correspond à ces critères.</p> : (
           <table>
             <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Compte</th><th>E-mail</th><th>Dernière connexion</th><th>Actions</th></tr></thead>
@@ -225,11 +250,11 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
               return <Fragment key={utilisateur.id}>
                 <tr>
                   <td><strong>{utilisateur.name}</strong><br /><span className="sm muted">{utilisateur.email}</span></td>
-                  <td><div className="admin-role-control"><select aria-label={`Rôle de ${utilisateur.name}`} disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:role`} value={roleChoisi} onChange={(event) => setRolesChoisis({ ...rolesChoisis, [utilisateur.id]: event.target.value })}><option value="admin">Admin</option><option value="teacher">Formateur</option><option value="learner">Apprenant</option></select><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || roleChoisi === utilisateur.role || actionEnCours === `${utilisateur.id}:role`} onClick={() => changerRole(utilisateur)}>Appliquer</button></div></td>
+                  <td><div className="admin-role-control"><select aria-label={`Rôle de ${utilisateur.name}`} disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:role`} value={roleChoisi} onChange={(event) => setRolesChoisis({ ...rolesChoisis, [utilisateur.id]: event.target.value })}><option value="admin">Admin</option><option value="teacher">Formateur</option><option value="learner">Apprenant</option></select><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || roleChoisi === utilisateur.role || actionEnCours === `${utilisateur.id}:role`} onClick={() => setConfirmation({ type: 'role', utilisateur, role: roleChoisi })}>Appliquer</button></div></td>
                   <td><span className={`chip ${utilisateur.is_active ? 'teal' : 'coral'}`}>{utilisateur.is_active ? 'Actif' : 'Désactivé'}</span></td>
                   <td><span className={`chip ${utilisateur.email_verified ? 'teal' : 'sky'}`}>{utilisateur.email_verified ? 'Vérifié' : 'Non vérifié'}</span></td>
                   <td>{dateLisible(utilisateur.last_login_at)}</td>
-                  <td><div className="admin-row-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => basculerDetails(utilisateur.id)}>{detailOuvert === utilisateur.id ? 'Masquer' : 'Détails'}</button><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:active`} onClick={() => changerStatut(utilisateur)}>{utilisateur.is_active ? 'Désactiver' : 'Activer'}</button><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:sessions`} onClick={() => revoquerSessions(utilisateur)}>Révoquer sessions</button></div></td>
+                  <td><div className="admin-row-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => basculerDetails(utilisateur.id)}>{detailOuvert === utilisateur.id ? 'Masquer' : 'Détails'}</button><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:active`} onClick={() => setConfirmation({ type: 'active', utilisateur })}>{utilisateur.is_active ? 'Désactiver' : 'Activer'}</button><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:sessions`} onClick={() => setConfirmation({ type: 'sessions', utilisateur })}>Révoquer sessions</button></div></td>
                 </tr>
                 {detailOuvert === utilisateur.id && <tr><td className="admin-detail-cell" colSpan="6">
                   {chargementDetail ? <p className="muted">Chargement de la fiche et du journal…</p> : detail?.id !== utilisateur.id ? <p className="muted">Aucun détail à afficher.</p> : <div className="admin-detail-grid">
@@ -248,6 +273,27 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
         <div className="row"><button className="btn btn-ghost btn-sm" disabled={chargement || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Précédent</button><button className="btn btn-ghost btn-sm" disabled={chargement || page >= (pagination.total_pages ?? 1)} onClick={() => setPage((current) => current + 1)}>Suivant</button></div>
       </div>
       <p className="sm muted admin-self-note">Pour éviter de perdre l’accès à l’administration, les actions sur votre propre rôle, compte et sessions sont désactivées.</p>
+      {confirmation && <div className="admin-confirm-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation(null) }}>
+        <section className="admin-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-description">
+          <span className="section-kicker">CONFIRMATION DE SÉCURITÉ</span>
+          <h3 id="admin-confirm-title">{confirmation.type === 'role' ? 'Modifier le rôle ?' : confirmation.type === 'active' ? (confirmation.utilisateur.is_active ? 'Désactiver ce compte ?' : 'Réactiver ce compte ?') : 'Révoquer les sessions ?'}</h3>
+          <p id="admin-confirm-description" className="muted">{confirmation.type === 'role'
+            ? `Le rôle de ${confirmation.utilisateur.name} passera à « ${{ admin: 'Administrateur', teacher: 'Formateur', learner: 'Apprenant' }[confirmation.role]} ». Les sessions en cours seront révoquées.`
+            : confirmation.type === 'active'
+              ? confirmation.utilisateur.is_active ? `${confirmation.utilisateur.name} ne pourra plus se connecter. Ses sessions seront révoquées.` : `${confirmation.utilisateur.name} pourra de nouveau se connecter.`
+              : `Toutes les sessions de ${confirmation.utilisateur.name} seront fermées. Cette personne devra se reconnecter.`}</p>
+          <div className="admin-confirm-actions">
+            <button type="button" className="btn btn-ghost" autoFocus onClick={() => setConfirmation(null)}>Annuler</button>
+            <button type="button" className="btn btn-sun" onClick={async () => {
+              const action = confirmation
+              setConfirmation(null)
+              if (action.type === 'role') await changerRole(action.utilisateur, action.role)
+              else if (action.type === 'active') await changerStatut(action.utilisateur)
+              else await revoquerSessions(action.utilisateur)
+            }}>Confirmer</button>
+          </div>
+        </section>
+      </div>}
     </section>
   )
 }

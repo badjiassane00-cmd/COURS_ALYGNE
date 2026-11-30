@@ -34,9 +34,10 @@ export default function VerificationEmail() {
   return (
     <section>
       <div className="wrap">
-        <div className="card" style={{ maxWidth: 560, margin: '40px auto', textAlign: 'center' }}>
+        <div className={`card verification-card${reussi ? ' is-success' : erreur ? ' is-error' : ''}`} style={{ maxWidth: 560, margin: '40px auto', textAlign: 'center' }}>
+          <span className="section-kicker">NETSCHOOL · SÉCURITÉ DU COMPTE</span>
           <h1 style={{ fontSize: '2rem' }}>Vérification de l’adresse e-mail</h1>
-          {chargement && <p className="muted" style={{ marginTop: 16 }}>Vérification en cours…</p>}
+          {chargement && <p className="muted" style={{ marginTop: 16 }} role="status" aria-live="polite">Vérification en cours…</p>}
           {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginTop: 16, padding: '10px 14px' }}>{erreur}</p>}
           {reussi && <p className="chip teal" style={{ display: 'block', marginTop: 16, padding: '10px 14px' }}>{message}</p>}
           {reussi && <Link className="btn btn-sun" style={{ marginTop: 20 }} to={destination}>Continuer</Link>}

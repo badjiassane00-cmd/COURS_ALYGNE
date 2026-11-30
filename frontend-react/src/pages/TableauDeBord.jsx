@@ -11,15 +11,21 @@ import {
   modifierCours as modifierCoursApi,
   supprimerCours as supprimerCoursApi,
 } from '../api.js'
-import { adapterCours } from '../data/cours.js'
+import { adapterCours, lireCoursRecemmentConsultes } from '../data/cours.js'
 import LiveCours from '../components/LiveCours.jsx'
 import ApprenantsInscrits from '../components/ApprenantsInscrits.jsx'
 import AdminUtilisateurs from '../components/AdminUtilisateurs.jsx'
+import EditeurContenuCours from '../components/EditeurContenuCours.jsx'
 
 function progressionMoyenne(progres = []) {
-  if (progres.length === 0) return 0
-  const total = progres.reduce((somme, lecon) => somme + lecon.progress_percent, 0)
-  return Math.round(total / progres.length)
+  const valeurs = progres.map((lecon) => Number(lecon.progress_percent)).filter(Number.isFinite)
+  if (valeurs.length === 0) return 0
+  return Math.round(valeurs.reduce((total, valeur) => total + valeur, 0) / valeurs.length)
+}
+
+function imageInvalide(event) {
+  event.currentTarget.parentElement.classList.remove('has-image')
+  event.currentTarget.remove()
 }
 
 export default function TableauDeBord({ titre }) {
@@ -27,7 +33,8 @@ export default function TableauDeBord({ titre }) {
   const [profil, setProfil] = useState(null)
   const [inscriptions, setInscriptions] = useState([])
   const [coursGeres, setCoursGeres] = useState([])
-  const [nombreUtilisateurs, setNombreUtilisateurs] = useState(0)
+  const [nombreUtilisateurs, setNombreUtilisateurs] = useState(null)
+  const [totauxRoles, setTotauxRoles] = useState(null)
   const [erreur, setErreur] = useState('')
   const [messageVerification, setMessageVerification] = useState('')
   const [erreurVerification, setErreurVerification] = useState('')
@@ -38,6 +45,21 @@ export default function TableauDeBord({ titre }) {
   const [enregistrementCours, setEnregistrementCours] = useState(false)
   const [erreurCours, setErreurCours] = useState('')
   const [formulaireCours, setFormulaireCours] = useState({ title: '', category: '', description: '', imgUrl: '' })
+  const coursPublies = coursGeres.filter((cours) => cours.published).length
+  const coursBrouillons = coursGeres.length - coursPublies
+  const progressionApprenant = inscriptions.length
+    ? Math.round(inscriptions.reduce((total, inscription) => total + progressionMoyenne(inscription.progress), 0) / inscriptions.length)
+    : 0
+  const leconsTerminees = inscriptions.reduce((total, inscription) => total + (inscription.progress ?? []).filter((lecon) => Number(lecon.progress_percent) >= 100).length, 0)
+  const coursRecents = new Map(lireCoursRecemmentConsultes().map((item, index) => [item.id, index]))
+  const inscriptionsTriees = [...inscriptions].sort((a, b) => (coursRecents.get(a.course_id) ?? Infinity) - (coursRecents.get(b.course_id) ?? Infinity))
+  const indicateurs = role === 'learner'
+    ? [{ label: 'Formations suivies', valeur: inscriptions.length, icone: '▣' }, { label: 'Leçons terminées', valeur: leconsTerminees, icone: '✓' }, { label: 'Progression moyenne', valeur: `${progressionApprenant}%`, icone: '↗' }]
+    : role === 'teacher'
+      ? [{ label: 'Formations créées', valeur: coursGeres.length, icone: '▣' }, { label: 'Publiées', valeur: coursPublies, icone: '◉' }, { label: 'Brouillons', valeur: coursBrouillons, icone: '✎' }]
+      : role === 'admin'
+        ? [{ label: 'Utilisateurs', valeur: nombreUtilisateurs, icone: '◎' }, { label: 'Formations', valeur: coursGeres.length, icone: '▣' }]
+        : []
 
   useEffect(() => {
     async function chargerEspace() {
@@ -147,16 +169,23 @@ export default function TableauDeBord({ titre }) {
     <section className="dashboard-page">
       <div className="wrap">
         <div className="bar dashboard-welcome">
-          <div>
-            <span className="chip teal">Votre espace Alygne</span>
+          <div className="dashboard-welcome-copy">
+            <span className="chip teal">NETSCHOOL · ESPACE PERSONNEL</span>
             <h1 style={{ fontSize: '2rem', marginTop: 10 }}>{titre}</h1>
-            {profil && <p className="muted">Bonjour {profil.name}, heureux de vous retrouver.</p>}
+            {profil && <p className="muted">Bonjour {profil.name}, voici votre activité et vos formations.</p>}
           </div>
           <Link className="btn btn-ghost" to="/cours">Voir le catalogue</Link>
         </div>
 
         {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginBottom: 20, padding: '10px 14px' }}>{erreur}</p>}
         {chargement && <p className="muted">Chargement de votre espace…</p>}
+
+        {!chargement && !erreur && !(profil?.email_verification_required && !profil.email_verified) && indicateurs.length > 0 && <div className="dashboard-metrics" aria-label="Indicateurs de votre espace">
+          {indicateurs.map((indicateur) => <article className="dashboard-metric" key={indicateur.label}>
+            <span className="dashboard-metric-icon" aria-hidden="true">{indicateur.icone}</span>
+            <div><span>{indicateur.label}</span><strong>{indicateur.valeur}</strong></div>
+          </article>)}
+        </div>}
 
         {!chargement && !erreur && profil && profil.email_verification_required && !profil.email_verified && (
           <div className="card" style={{ marginBottom: 24 }}>
@@ -173,13 +202,15 @@ export default function TableauDeBord({ titre }) {
         )}
 
         {!chargement && !erreur && ['teacher', 'admin'].includes(role) && formulaireCoursOuvert && <form className="card course-editor-form" onSubmit={ajouterCours}>
-          <h3 style={{ marginBottom: 18 }}>{coursEnEdition ? 'Modifier le cours' : 'Nouveau cours'}</h3>
+          <div className="course-editor-heading"><span className="section-kicker">ESPACE DE CRÉATION</span><h3>{coursEnEdition ? 'Modifier la formation' : 'Nouvelle formation'}</h3><p className="muted">Renseignez les informations de base. Le cours sera enregistré en brouillon.</p></div>
+          <h4 className="course-editor-section-title"><span>01</span> Présentation de la formation</h4>
           <div className="grid g2">
             <div className="field"><label htmlFor="nouveau-cours-titre">Titre du cours</label><input id="nouveau-cours-titre" required minLength={2} maxLength={160} value={formulaireCours.title} onChange={(event) => setFormulaireCours({ ...formulaireCours, title: event.target.value })} placeholder="Ex. Initiation à la programmation" /></div>
             <div className="field"><label htmlFor="nouveau-cours-categorie">Catégorie</label><input id="nouveau-cours-categorie" maxLength={100} value={formulaireCours.category} onChange={(event) => setFormulaireCours({ ...formulaireCours, category: event.target.value })} placeholder="Ex. Développement web" /></div>
           </div>
+          <div className="course-editor-section-title"><span>02</span> Contenu et visuel</div>
           <div className="field"><label htmlFor="nouveau-cours-description">Description</label><textarea id="nouveau-cours-description" maxLength={10000} rows={4} value={formulaireCours.description} onChange={(event) => setFormulaireCours({ ...formulaireCours, description: event.target.value })} placeholder="Présentez les objectifs et le contenu du cours." /></div>
-          <div className="field"><label htmlFor="nouveau-cours-image">URL de l’image de couverture (facultative)</label><input id="nouveau-cours-image" type="url" maxLength={255} value={formulaireCours.imgUrl} onChange={(event) => setFormulaireCours({ ...formulaireCours, imgUrl: event.target.value })} placeholder="https://…" /></div>
+          <div className="field"><label htmlFor="nouveau-cours-image">Image de couverture <span className="muted">(URL facultative)</span></label><input id="nouveau-cours-image" type="url" maxLength={255} value={formulaireCours.imgUrl} onChange={(event) => setFormulaireCours({ ...formulaireCours, imgUrl: event.target.value })} placeholder="https://…" /></div>
           {!coursEnEdition && <p className="sm muted" style={{ marginBottom: 16 }}>Le cours sera créé en brouillon. Vous pourrez le publier lorsqu’il sera prêt.</p>}
           <button className="btn btn-sun" type="submit" disabled={enregistrementCours}>{enregistrementCours ? 'Enregistrement…' : coursEnEdition ? 'Enregistrer les modifications' : 'Créer le cours'}</button>
           <button className="btn btn-ghost" type="button" style={{ marginLeft: 8 }} disabled={enregistrementCours} onClick={() => { setFormulaireCoursOuvert(false); setCoursEnEdition(null); setFormulaireCours({ title: '', category: '', description: '', imgUrl: '' }) }}>Annuler</button>
@@ -190,14 +221,15 @@ export default function TableauDeBord({ titre }) {
             <h2 style={{ fontSize: '1.5rem', marginBottom: 20 }}>Mes cours</h2>
             {inscriptions.length ? (
               <div className="grid g3">
-                {inscriptions.map((inscription) => {
+                {inscriptionsTriees.map((inscription, index) => {
                   const cours = adapterCours(inscription.course)
                   const progression = progressionMoyenne(inscription.progress)
                   return (
                     <article className="card" key={inscription.id}>
-                      <div className={`cover ${cours.k}`} style={{ height: 120, borderRadius: 16, marginBottom: 16 }}>{cours.lettre}</div>
+                      <div className={`cover ${cours.k}${cours.img_url ? ' has-image' : ''}`} style={{ height: 120, borderRadius: 16, marginBottom: 16 }}>{cours.img_url && <img className="course-image" src={cours.img_url} alt="" loading="lazy" decoding="async" onError={imageInvalide} />}<span className="cover-initial">{cours.lettre}</span></div>
                       <h3>{cours.titre}</h3>
                       <p className="sm muted" style={{ marginTop: 6 }}>Formateur : {cours.formateur}</p>
+                      {index === 0 && coursRecents.has(cours.id) && <span className="recent-course-badge">Consulté récemment sur cet appareil</span>}
                       <div className="prog sun" style={{ marginTop: 16 }}><i style={{ width: `${progression}%` }} /></div>
                       <p className="sm muted" style={{ marginTop: 6 }}>Progression : {progression}%</p>
                       <Link className="btn btn-sun btn-block" style={{ marginTop: 16 }} to={`/cours/${cours.id}`}>Continuer</Link>
@@ -224,15 +256,20 @@ export default function TableauDeBord({ titre }) {
                   const cours = adapterCours(rawCourse)
                   return (
                     <article className="card" key={cours.id}>
-                      <div className={`cover ${cours.k}`} style={{ height: 120, borderRadius: 16, marginBottom: 16 }}>{cours.lettre}</div>
+                      <div className={`cover ${cours.k}${cours.img_url ? ' has-image' : ''}`} style={{ height: 120, borderRadius: 16, marginBottom: 16 }}>{cours.img_url && <img className="course-image" src={cours.img_url} alt="" loading="lazy" decoding="async" onError={imageInvalide} />}<span className="cover-initial">{cours.lettre}</span></div>
                       <h3>{cours.titre}</h3>
                       <p className="sm muted" style={{ marginTop: 8 }}>{cours.categorie}</p>
                       <ApprenantsInscrits courseId={cours.id} />
                       <LiveCours courseId={cours.id} teacher />
+                      <EditeurContenuCours cours={rawCourse} />
                       <span className={`chip ${cours.published ? 'teal' : 'sky'}`} style={{ marginTop: 12 }}>
                         {cours.published ? 'Publié' : 'Brouillon'}
                       </span>
-                      {!cours.published && <button className="btn btn-sun btn-block" style={{ marginTop: 16 }} onClick={() => publierCoursEnregistre(cours.id)}>Publier le cours</button>}
+                      <div className="admin-course-actions" aria-label={`Actions pour ${cours.titre}`}>
+                        <button className="btn btn-ghost btn-sm" type="button" onClick={() => editerCours(rawCourse)}>Modifier</button>
+                        {!cours.published && <button className="btn btn-sun btn-sm" type="button" onClick={() => publierCoursEnregistre(cours.id)}>Publier le cours</button>}
+                        <button className="btn btn-ghost btn-sm admin-delete-course" type="button" onClick={() => supprimerCours(cours.id)}>Supprimer</button>
+                      </div>
                       {cours.published && <Link className="btn btn-ghost btn-block" style={{ marginTop: 16 }} to={`/cours/${cours.id}`}>Voir le cours</Link>}
                     </article>
                   )
@@ -244,11 +281,13 @@ export default function TableauDeBord({ titre }) {
 
         {!chargement && !erreur && role === 'admin' && (
           <>
-            <div className="grid g2" style={{ marginBottom: 28 }}>
-              <article className="card"><p className="muted">Utilisateurs</p><p className="price">{nombreUtilisateurs}</p></article>
-              <article className="card"><p className="muted">Cours enregistrés</p><p className="price">{coursGeres.length}</p></article>
+            <div className="dashboard-metrics admin-overview-metrics" style={{ marginBottom: 28 }}>
+              <article className="dashboard-metric"><span className="dashboard-metric-icon" aria-hidden="true">◎</span><div><span>Utilisateurs</span><strong>{nombreUtilisateurs ?? '—'}</strong></div></article>
+              <article className="dashboard-metric"><span className="dashboard-metric-icon" aria-hidden="true">♙</span><div><span>Apprenants</span><strong>{totauxRoles?.apprenants ?? '—'}</strong></div></article>
+              <article className="dashboard-metric"><span className="dashboard-metric-icon" aria-hidden="true">♧</span><div><span>Formateurs</span><strong>{totauxRoles?.formateurs ?? '—'}</strong></div></article>
+              <article className="dashboard-metric"><span className="dashboard-metric-icon" aria-hidden="true">▣</span><div><span>Formations</span><strong>{coursGeres.length}</strong></div></article>
             </div>
-            <AdminUtilisateurs currentUserId={profil?.id} onTotalChange={setNombreUtilisateurs} />
+            <AdminUtilisateurs currentUserId={profil?.id} onTotalChange={setNombreUtilisateurs} onRoleTotalsChange={setTotauxRoles} />
             <div className="bar admin-courses-heading">
               <div><h2 style={{ fontSize: '1.5rem' }}>Cours</h2><p className="muted sm">Modérez et gérez les cours de la plateforme.</p></div>
               <button className="btn btn-sun" onClick={() => { setErreurCours(''); setCoursEnEdition(null); setFormulaireCours({ title: '', category: '', description: '', imgUrl: '' }); setFormulaireCoursOuvert(true) }}>+ Ajouter un cours</button>
@@ -260,10 +299,11 @@ export default function TableauDeBord({ titre }) {
                   const cours = adapterCours(rawCourse)
                   return (
                     <article className="card" key={cours.id}>
-                      <div className={`cover ${cours.k}`} style={{ height: 120, borderRadius: 16, marginBottom: 16 }}>{cours.lettre}</div>
+                      <div className={`cover ${cours.k}${cours.img_url ? ' has-image' : ''}`} style={{ height: 120, borderRadius: 16, marginBottom: 16 }}>{cours.img_url && <img className="course-image" src={cours.img_url} alt="" loading="lazy" decoding="async" onError={imageInvalide} />}<span className="cover-initial">{cours.lettre}</span></div>
                       <h3>{cours.titre}</h3>
                       <p className="sm muted" style={{ marginTop: 8 }}>{cours.categorie} · {rawCourse.teacher?.name || 'Formateur inconnu'}</p>
                       <span className={`chip ${cours.published ? 'teal' : 'sky'}`} style={{ marginTop: 12 }}>{cours.published ? 'Publié' : 'Brouillon'}</span>
+                      <EditeurContenuCours cours={rawCourse} />
                       <div className="admin-course-actions">
                         <button className="btn btn-ghost btn-sm" onClick={() => editerCours(rawCourse)}>Modifier</button>
                         {!cours.published && <button className="btn btn-sun btn-sm" onClick={() => publierCoursEnregistre(cours.id)}>Publier</button>}

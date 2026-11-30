@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import CarteCours from '../components/CarteCours.jsx'
-import { listerTousLesCours } from '../api.js'
+import { listerLivesProgrammes, listerTousLesCours } from '../api.js'
 import { adapterCours } from '../data/cours.js'
 
 export default function ListeCours() {
   const [recherche, setRecherche] = useState('')
   const [categorieChoisie, setCategorieChoisie] = useState('Tous')
   const [cours, setCours] = useState([])
+  const [directsProgrammes, setDirectsProgrammes] = useState([])
   const [erreur, setErreur] = useState('')
+  const [chargement, setChargement] = useState(true)
 
   useEffect(() => {
     listerTousLesCours()
       .then((resultat) => setCours(resultat.map(adapterCours)))
       .catch((error) => setErreur(error.message))
+      .finally(() => setChargement(false))
+    listerLivesProgrammes().then(setDirectsProgrammes).catch(() => {})
   }, [])
 
   const categories = useMemo(
@@ -25,6 +30,16 @@ export default function ListeCours() {
       (categorieChoisie === 'Tous' || c.categorie === categorieChoisie) &&
       `${c.titre} ${c.formateur}`.toLowerCase().includes(recherche.toLowerCase()),
   )
+  const prochainsDirects = directsProgrammes
+    .map((direct) => ({ direct, cours: cours.find((course) => course.id === direct.course_id) }))
+    .filter((item) => item.cours)
+    .slice(0, 3)
+
+  function dateDirecte(value) {
+    return new Intl.DateTimeFormat('fr-FR', {
+      weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    }).format(new Date(value))
+  }
 
   return (
     <>
@@ -35,23 +50,33 @@ export default function ListeCours() {
         </div>
       </div>
       <div className="wrap">
+        {prochainsDirects.length > 0 && <section className="upcoming-lives" aria-labelledby="upcoming-lives-title">
+          <div className="upcoming-lives-heading"><div><span className="upcoming-eyebrow">À NE PAS MANQUER</span><h2 id="upcoming-lives-title">Prochains directs</h2></div><span className="upcoming-live-pulse" aria-hidden="true">●</span></div>
+          <div className="upcoming-lives-grid">{prochainsDirects.map(({ direct, cours: course }) => <article className="upcoming-live-card" key={direct.id}>
+            <span className="live-scheduled-badge">DIRECT PROGRAMMÉ</span>
+            <h3>{course.titre}</h3>
+            <p className="upcoming-live-date">📅 {dateDirecte(direct.scheduled_at)}</p>
+            <p className="muted">Avec {course.formateur}</p>
+            <Link className="btn btn-sun" to={`/cours/${course.id}`}>Voir le direct et le cours <span aria-hidden="true">→</span></Link>
+          </article>)}</div>
+        </section>}
         <div className="filters">
           <input type="search" placeholder="Rechercher un cours ou un formateur" aria-label="Rechercher" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
         </div>
         <div className="pills">
           {categories.map((c) => (
-            <button key={c} className={c === categorieChoisie ? 'on' : ''} onClick={() => setCategorieChoisie(c)}>{c}</button>
+            <button key={c} type="button" className={c === categorieChoisie ? 'on' : ''} aria-pressed={c === categorieChoisie} onClick={() => setCategorieChoisie(c)}>{c}</button>
           ))}
         </div>
         {!erreur && cours.length > 0 && <p className="catalogue-count muted sm" aria-live="polite">{liste.length} cours dans le catalogue</p>}
         {erreur ? (
-          <p role="alert" className="chip coral" style={{ display: 'block', marginBottom: 40 }}>{erreur}</p>
-        ) : cours.length === 0 ? (
-          <p className="muted" style={{ paddingBottom: 60 }}>Chargement des cours…</p>
+          <div role="alert" className="catalogue-state" style={{ marginBottom: 40 }}><p>Le catalogue n’a pas pu être chargé.</p><p className="muted sm">{erreur}</p><button className="btn btn-ghost btn-sm" onClick={() => window.location.reload()}>Réessayer</button></div>
+        ) : chargement ? (
+          <div className="grid g3 catalogue-skeletons" aria-label="Chargement du catalogue"><div className="course-skeleton" /><div className="course-skeleton" /><div className="course-skeleton" /></div>
         ) : liste.length ? (
           <div className="grid g3" style={{ paddingBottom: 40 }}>{liste.map((c) => <CarteCours key={c.id} cours={c} />)}</div>
         ) : (
-          <div className="card empty-state" style={{ marginBottom: 48 }}><span aria-hidden="true">⌕</span><h2>Aucun cours trouvé</h2><p className="muted">Essayez un autre titre, formateur ou catégorie.</p></div>
+          <div className="card empty-state" style={{ marginBottom: 48 }}><span aria-hidden="true">⌕</span><h2>{cours.length ? 'Aucun cours trouvé' : 'Aucune formation publiée pour le moment'}</h2><p className="muted">{cours.length ? 'Essayez un autre titre, formateur ou catégorie.' : 'Les formations publiées apparaîtront ici.'}</p>{(recherche || categorieChoisie !== 'Tous') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRecherche(''); setCategorieChoisie('Tous') }}>Effacer les filtres</button>}</div>
         )}
       </div>
     </>

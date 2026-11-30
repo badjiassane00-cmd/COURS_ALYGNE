@@ -6,7 +6,7 @@ import { ACCUEIL_PAR_ROLE } from '../router/roles.js'
 function Logo({ clair }) {
   return (
     <Link className="logo" to="/" style={clair ? { color: '#fff' } : undefined}>
-      <i>☀ </i>Alygne
+      <i aria-hidden="true">N</i><span>NetSchool</span>
     </Link>
   )
 }
@@ -90,8 +90,11 @@ export default function MiseEnPagePublique({ children }) {
       <footer className="f">
         <div className="wrap">
           <Logo clair />
-          <p className="sm" style={{ marginTop: 12 }}>Des cours en vidéo et en direct, avec des formateurs d’ici et d’ailleurs.</p>
-          <p className="sm center" style={{ marginTop: 28 }}>© 2026 Alygne. Tous droits réservés.</p>
+          <div className="netschool-footer-content">
+            <div><p className="sm" style={{ marginTop: 12 }}>Le savoir sans frontières.</p><p className="sm">Des formations accessibles, des enseignants engagés et un apprentissage à votre rythme.</p></div>
+            <nav aria-label="Navigation de pied de page"><Link to="/cours">Explorer les cours</Link><Link to="/register">Créer un compte</Link><Link to="/login">Se connecter</Link></nav>
+          </div>
+          <p className="sm center netschool-copyright">© 2026 NetSchool. Tous droits réservés.</p>
         </div>
       </footer>
     </>

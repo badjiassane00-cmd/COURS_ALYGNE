@@ -31,10 +31,10 @@ export default function Connexion() {
   return (
     <div className="auth">
       <div className="side">
-        <Link className="logo" to="/"><i style={{ background: '#fff' }}>☀</i>Alygne</Link>
+        <Link className="logo" to="/"><i aria-hidden="true">N</i>NetSchool</Link>
         <div>
-          <h2 style={{ maxWidth: '14ch' }}>Votre prochain cours commence ici.</h2>
-          <p style={{ marginTop: 12, maxWidth: '34ch' }}>Achetez, suivez et terminez vos formations à votre rythme.</p>
+          <h2 style={{ maxWidth: '14ch' }}>Le savoir sans frontières.</h2>
+          <p style={{ marginTop: 12, maxWidth: '34ch' }}>Retrouvez vos formations, vos leçons et vos directs dans un seul espace.</p>
         </div>
         <span />
       </div>
@@ -52,7 +52,7 @@ export default function Connexion() {
           </div>
           {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginBottom: 16, padding: '10px 14px' }}>{erreur}</p>}
           <button className="btn btn-sun btn-block" disabled={chargement}>{chargement ? 'Connexion…' : 'Se connecter'}</button>
-          <p className="sm center muted" style={{ marginTop: 18 }}>Nouveau sur Alygne ? <Link to="/register" style={{ color: 'var(--ink)', fontWeight: 700 }}>Créer un compte</Link></p>
+          <p className="sm center muted" style={{ marginTop: 18 }}>Nouveau sur NetSchool ? <Link to="/register" style={{ color: 'var(--ink)', fontWeight: 700 }}>Créer un compte</Link></p>
           <p className="sm center muted" style={{ marginTop: 18 }}><Link to="/cours">Continuer en visiteur</Link></p>
         </form>
       </div>
