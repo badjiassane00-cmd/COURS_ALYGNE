@@ -1,0 +1,58 @@
+import { useState } from 'react'
+import { Link, NavLink } from 'react-router-dom'
+import { deconnecter, roleActuel, estConnecte } from '../api.js'
+import { ACCUEIL_PAR_ROLE } from '../router/roles.js'
+
+function Logo({ clair }) {
+  return (
+    <Link className="logo" to="/" style={clair ? { color: '#fff' } : undefined}>
+      <i>☀ </i>Alygne
+    </Link>
+  )
+}
+
+export default function MiseEnPagePublique({ children }) {
+  const [ouvert, setOuvert] = useState(false)
+  const [connecte, setConnecte] = useState(estConnecte())
+
+  function seDeconnecter() {
+    void deconnecter().catch(() => {})
+    setConnecte(false)
+  }
+
+  return (
+    <>
+      <header className="top">
+        <div className="wrap">
+          <Logo />
+          <nav className={`nav${ouvert ? ' open' : ''}`} onClick={() => setOuvert(false)}>
+            <NavLink to="/" end>Accueil</NavLink>
+            <NavLink to="/cours">Cours</NavLink>
+          </nav>
+          <div className="acts">
+            {connecte ? (
+              <>
+                <Link className="btn btn-sun btn-sm" to={ACCUEIL_PAR_ROLE[roleActuel()] ?? '/'}>Mon espace</Link>
+                <Link className="btn btn-ghost btn-sm" to="/" onClick={seDeconnecter}>Se déconnecter</Link>
+              </>
+            ) : (
+              <>
+                <Link className="btn btn-ghost btn-sm" to="/register">S'inscrire</Link>
+                <Link className="btn btn-sun btn-sm" to="/login">Se connecter</Link>
+              </>
+            )}
+            <button className="burger" aria-label="Menu" onClick={() => setOuvert(!ouvert)}>☰</button>
+          </div>
+        </div>
+      </header>
+      {children}
+      <footer className="f">
+        <div className="wrap">
+          <Logo clair />
+          <p className="sm" style={{ marginTop: 12 }}>Des cours en vidéo et en direct, avec des formateurs d’ici et d’ailleurs.</p>
+          <p className="sm center" style={{ marginTop: 28 }}>© 2026 Alygne. Tous droits réservés.</p>
+        </div>
+      </footer>
+    </>
+  )
+}

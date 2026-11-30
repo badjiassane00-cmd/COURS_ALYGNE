@@ -1,0 +1,61 @@
+import { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { roleActuel, seConnecter, enregistrerSession } from '../api.js'
+import { ACCUEIL_PAR_ROLE } from '../router/roles.js'
+
+export default function Connexion() {
+  const navigate = useNavigate()
+  const [parametres] = useSearchParams()
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
+  const [erreur, setErreur] = useState('')
+  const [chargement, setChargement] = useState(false)
+
+  async function soumettre(e) {
+    e.preventDefault()
+    setErreur('')
+    setChargement(true)
+    try {
+      enregistrerSession(await seConnecter(email, motDePasse))
+      const next = parametres.get('next')
+      const cheminInterne = next && next.startsWith('/') && !next.startsWith('//') ? next : null
+      navigate(cheminInterne ?? ACCUEIL_PAR_ROLE[roleActuel()] ?? '/', { replace: true })
+      // navigate('/bonjour', { replace: true })
+    } catch (err) {
+      setErreur(err.message)
+    } finally {
+      setChargement(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <div className="side">
+        <Link className="logo" to="/"><i style={{ background: '#fff' }}>☀</i>Alygne</Link>
+        <div>
+          <h2 style={{ maxWidth: '14ch' }}>Votre prochain cours commence ici.</h2>
+          <p style={{ marginTop: 12, maxWidth: '34ch' }}>Achetez, suivez et terminez vos formations à votre rythme.</p>
+        </div>
+        <span />
+      </div>
+      <div className="form">
+        <form onSubmit={soumettre}>
+          <h1 style={{ fontSize: '2.2rem' }}>Bon retour</h1>
+          <p className="muted" style={{ margin: '6px 0 24px' }}>Connectez-vous pour reprendre vos cours.</p>
+          <div className="field">
+            <label htmlFor="email">E-mail</label>
+            <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Mot de passe</label>
+            <input id="password" type="password" required autoComplete="current-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} />
+          </div>
+          {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginBottom: 16, padding: '10px 14px' }}>{erreur}</p>}
+          <button className="btn btn-sun btn-block" disabled={chargement}>{chargement ? 'Connexion…' : 'Se connecter'}</button>
+          <p className="sm center muted" style={{ marginTop: 18 }}>Nouveau sur Alygne ? <Link to="/register" style={{ color: 'var(--ink)', fontWeight: 700 }}>Créer un compte</Link></p>
+          <p className="sm center muted" style={{ marginTop: 18 }}><Link to="/cours">Continuer en visiteur</Link></p>
+        </form>
+      </div>
+    </div>
+  )
+}

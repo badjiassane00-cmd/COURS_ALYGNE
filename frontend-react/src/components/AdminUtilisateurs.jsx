@@ -1,0 +1,253 @@
+import { Fragment, useEffect, useState } from 'react'
+import {
+  creerUtilisateur,
+  listerUtilisateurs,
+  modifierRoleUtilisateur,
+  modifierStatutUtilisateur,
+  obtenirEvenementsSecuriteUtilisateur,
+  obtenirUtilisateur,
+  revoquerSessionsUtilisateur,
+} from '../api.js'
+
+const FORMULAIRE_INITIAL = {
+  name: '',
+  email: '',
+  password: '',
+  password_confirmation: '',
+  role: 'learner',
+  is_active: true,
+  email_verified: true,
+}
+
+function dateLisible(value) {
+  if (!value) return 'Jamais'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Date inconnue' : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+export default function AdminUtilisateurs({ currentUserId, onTotalChange }) {
+  const [utilisateurs, setUtilisateurs] = useState([])
+  const [pagination, setPagination] = useState({ page: 1, per_page: 20, total: 0, total_pages: 0 })
+  const [page, setPage] = useState(1)
+  const [recherche, setRecherche] = useState('')
+  const [rechercheAppliquee, setRechercheAppliquee] = useState('')
+  const [roleFiltre, setRoleFiltre] = useState('')
+  const [actifFiltre, setActifFiltre] = useState('')
+  const [verifieFiltre, setVerifieFiltre] = useState('')
+  const [chargement, setChargement] = useState(true)
+  const [erreur, setErreur] = useState('')
+  const [message, setMessage] = useState('')
+  const [formulaireOuvert, setFormulaireOuvert] = useState(false)
+  const [formulaire, setFormulaire] = useState(FORMULAIRE_INITIAL)
+  const [creationEnCours, setCreationEnCours] = useState(false)
+  const [rolesChoisis, setRolesChoisis] = useState({})
+  const [actionEnCours, setActionEnCours] = useState('')
+  const [detailOuvert, setDetailOuvert] = useState('')
+  const [detail, setDetail] = useState(null)
+  const [evenements, setEvenements] = useState([])
+  const [chargementDetail, setChargementDetail] = useState(false)
+  const [version, setVersion] = useState(0)
+
+  useEffect(() => {
+    let actif = true
+    setChargement(true)
+    setErreur('')
+    const filtres = {
+      page,
+      per_page: 20,
+      ...(rechercheAppliquee ? { search: rechercheAppliquee } : {}),
+      ...(roleFiltre ? { role: roleFiltre } : {}),
+      ...(actifFiltre ? { is_active: actifFiltre === 'true' } : {}),
+      ...(verifieFiltre ? { is_verified: verifieFiltre === 'true' } : {}),
+    }
+    listerUtilisateurs(filtres)
+      .then((resultat) => {
+        if (!actif) return
+        setUtilisateurs(resultat.utilisateurs)
+        setPagination(resultat.pagination ?? { page, per_page: 20, total: resultat.utilisateurs.length, total_pages: 1 })
+        onTotalChange?.(resultat.pagination?.total ?? resultat.utilisateurs.length)
+      })
+      .catch((error) => { if (actif) setErreur(error.message) })
+      .finally(() => { if (actif) setChargement(false) })
+    return () => { actif = false }
+  }, [page, rechercheAppliquee, roleFiltre, actifFiltre, verifieFiltre, version, onTotalChange])
+
+  async function creerCompte(event) {
+    event.preventDefault()
+    setErreur('')
+    setMessage('')
+    setCreationEnCours(true)
+    try {
+      const nouvelUtilisateur = await creerUtilisateur({
+        ...formulaire,
+        name: formulaire.name.trim(),
+        email: formulaire.email.trim(),
+      })
+      setFormulaire(FORMULAIRE_INITIAL)
+      setFormulaireOuvert(false)
+      setRecherche('')
+      setRechercheAppliquee('')
+      setRoleFiltre('')
+      setActifFiltre('')
+      setVerifieFiltre('')
+      setPage(1)
+      setMessage(`Le compte de ${nouvelUtilisateur.name} a été créé.`)
+      setVersion((current) => current + 1)
+    } catch (error) {
+      setErreur(error.message)
+    } finally {
+      setCreationEnCours(false)
+    }
+  }
+
+  async function changerRole(utilisateur) {
+    const role = rolesChoisis[utilisateur.id] ?? utilisateur.role
+    if (role === utilisateur.role) return
+    setActionEnCours(`${utilisateur.id}:role`)
+    setErreur('')
+    setMessage('')
+    try {
+      const modifie = await modifierRoleUtilisateur(utilisateur.id, role)
+      setUtilisateurs((liste) => liste.map((item) => item.id === modifie.id ? modifie : item))
+      setMessage(`Le rôle de ${modifie.name} a été modifié. Ses sessions ont été révoquées.`)
+    } catch (error) {
+      setErreur(error.message)
+    } finally {
+      setActionEnCours('')
+    }
+  }
+
+  async function changerStatut(utilisateur) {
+    setActionEnCours(`${utilisateur.id}:active`)
+    setErreur('')
+    setMessage('')
+    try {
+      const modifie = await modifierStatutUtilisateur(utilisateur.id, !utilisateur.is_active)
+      setUtilisateurs((liste) => liste.map((item) => item.id === modifie.id ? modifie : item))
+      setMessage(modifie.is_active ? `Le compte de ${modifie.name} est activé.` : `Le compte de ${modifie.name} est désactivé et ses sessions ont été révoquées.`)
+    } catch (error) {
+      setErreur(error.message)
+    } finally {
+      setActionEnCours('')
+    }
+  }
+
+  async function revoquerSessions(utilisateur) {
+    setActionEnCours(`${utilisateur.id}:sessions`)
+    setErreur('')
+    setMessage('')
+    try {
+      const resultat = await revoquerSessionsUtilisateur(utilisateur.id)
+      setMessage(resultat.message)
+    } catch (error) {
+      setErreur(error.message)
+    } finally {
+      setActionEnCours('')
+    }
+  }
+
+  async function basculerDetails(id) {
+    if (detailOuvert === id) {
+      setDetailOuvert('')
+      return
+    }
+    setDetailOuvert(id)
+    setDetail(null)
+    setEvenements([])
+    setChargementDetail(true)
+    try {
+      const [fiche, journal] = await Promise.all([
+        obtenirUtilisateur(id),
+        obtenirEvenementsSecuriteUtilisateur(id),
+      ])
+      setDetail(fiche)
+      setEvenements(journal)
+    } catch (error) {
+      setErreur(error.message)
+    } finally {
+      setChargementDetail(false)
+    }
+  }
+
+  function appliquerRecherche(event) {
+    event.preventDefault()
+    setPage(1)
+    setRechercheAppliquee(recherche.trim())
+  }
+
+  return (
+    <section className="admin-users" style={{ padding: 0 }}>
+      <div className="bar" style={{ marginBottom: 16 }}>
+        <div>
+          <h2 style={{ fontSize: '1.5rem' }}>Utilisateurs</h2>
+          <p className="muted sm">{pagination.total} comptes · Gérez les accès et consultez l’activité de sécurité.</p>
+        </div>
+        <button className="btn btn-sun" type="button" onClick={() => { setErreur(''); setFormulaireOuvert((ouvert) => !ouvert) }}>
+          {formulaireOuvert ? 'Fermer' : '+ Créer un utilisateur'}
+        </button>
+      </div>
+
+      {erreur && <p role="alert" className="chip coral admin-notice">{erreur}</p>}
+      {message && <p role="status" className="chip teal admin-notice">{message}</p>}
+
+      {formulaireOuvert && <form className="card admin-create-form" onSubmit={creerCompte}>
+        <h3 style={{ marginBottom: 16 }}>Créer un compte utilisateur</h3>
+        <div className="grid g2">
+          <div className="field"><label htmlFor="admin-user-name">Nom complet</label><input id="admin-user-name" required minLength={2} maxLength={120} autoComplete="name" value={formulaire.name} onChange={(event) => setFormulaire({ ...formulaire, name: event.target.value })} /></div>
+          <div className="field"><label htmlFor="admin-user-email">Adresse e-mail</label><input id="admin-user-email" type="email" required maxLength={190} autoComplete="email" value={formulaire.email} onChange={(event) => setFormulaire({ ...formulaire, email: event.target.value })} /></div>
+          <div className="field"><label htmlFor="admin-user-password">Mot de passe initial</label><input id="admin-user-password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={formulaire.password} onChange={(event) => setFormulaire({ ...formulaire, password: event.target.value })} /><span className="sm muted">8 caractères minimum, majuscule, minuscule et chiffre.</span></div>
+          <div className="field"><label htmlFor="admin-user-confirm">Confirmer le mot de passe</label><input id="admin-user-confirm" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={formulaire.password_confirmation} onChange={(event) => setFormulaire({ ...formulaire, password_confirmation: event.target.value })} /></div>
+          <div className="field"><label htmlFor="admin-user-role">Rôle</label><select id="admin-user-role" value={formulaire.role} onChange={(event) => setFormulaire({ ...formulaire, role: event.target.value })}><option value="learner">Apprenant</option><option value="teacher">Formateur</option><option value="admin">Administrateur</option></select></div>
+          <div className="field admin-create-options"><label><input type="checkbox" checked={formulaire.is_active} onChange={(event) => setFormulaire({ ...formulaire, is_active: event.target.checked })} /> Compte actif</label><label><input type="checkbox" checked={formulaire.email_verified} onChange={(event) => setFormulaire({ ...formulaire, email_verified: event.target.checked })} /> Adresse e-mail vérifiée</label></div>
+        </div>
+        <button className="btn btn-sun" disabled={creationEnCours}>{creationEnCours ? 'Création…' : 'Créer le compte'}</button>
+      </form>}
+
+      <div className="card admin-user-tools">
+        <form className="admin-user-search" onSubmit={appliquerRecherche}>
+          <input type="search" aria-label="Rechercher un utilisateur" placeholder="Nom ou adresse e-mail" value={recherche} onChange={(event) => setRecherche(event.target.value)} />
+          <button className="btn btn-dark" type="submit">Rechercher</button>
+        </form>
+        <div className="admin-user-filters">
+          <label>Rôle<select value={roleFiltre} onChange={(event) => { setPage(1); setRoleFiltre(event.target.value) }}><option value="">Tous</option><option value="admin">Administrateur</option><option value="teacher">Formateur</option><option value="learner">Apprenant</option></select></label>
+          <label>Compte<select value={actifFiltre} onChange={(event) => { setPage(1); setActifFiltre(event.target.value) }}><option value="">Tous</option><option value="true">Actif</option><option value="false">Désactivé</option></select></label>
+          <label>E-mail<select value={verifieFiltre} onChange={(event) => { setPage(1); setVerifieFiltre(event.target.value) }}><option value="">Tous</option><option value="true">Vérifié</option><option value="false">Non vérifié</option></select></label>
+        </div>
+      </div>
+
+      <div className="card tw admin-user-table">
+        {chargement ? <p className="muted">Chargement des comptes…</p> : utilisateurs.length === 0 ? <p className="muted">Aucun utilisateur ne correspond à ces critères.</p> : (
+          <table>
+            <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Compte</th><th>E-mail</th><th>Dernière connexion</th><th>Actions</th></tr></thead>
+            <tbody>{utilisateurs.map((utilisateur) => {
+              const estSoiMeme = utilisateur.id === currentUserId
+              const roleChoisi = rolesChoisis[utilisateur.id] ?? utilisateur.role
+              return <Fragment key={utilisateur.id}>
+                <tr>
+                  <td><strong>{utilisateur.name}</strong><br /><span className="sm muted">{utilisateur.email}</span></td>
+                  <td><div className="admin-role-control"><select aria-label={`Rôle de ${utilisateur.name}`} disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:role`} value={roleChoisi} onChange={(event) => setRolesChoisis({ ...rolesChoisis, [utilisateur.id]: event.target.value })}><option value="admin">Admin</option><option value="teacher">Formateur</option><option value="learner">Apprenant</option></select><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || roleChoisi === utilisateur.role || actionEnCours === `${utilisateur.id}:role`} onClick={() => changerRole(utilisateur)}>Appliquer</button></div></td>
+                  <td><span className={`chip ${utilisateur.is_active ? 'teal' : 'coral'}`}>{utilisateur.is_active ? 'Actif' : 'Désactivé'}</span></td>
+                  <td><span className={`chip ${utilisateur.email_verified ? 'teal' : 'sky'}`}>{utilisateur.email_verified ? 'Vérifié' : 'Non vérifié'}</span></td>
+                  <td>{dateLisible(utilisateur.last_login_at)}</td>
+                  <td><div className="admin-row-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => basculerDetails(utilisateur.id)}>{detailOuvert === utilisateur.id ? 'Masquer' : 'Détails'}</button><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:active`} onClick={() => changerStatut(utilisateur)}>{utilisateur.is_active ? 'Désactiver' : 'Activer'}</button><button type="button" className="btn btn-ghost btn-sm" disabled={estSoiMeme || actionEnCours === `${utilisateur.id}:sessions`} onClick={() => revoquerSessions(utilisateur)}>Révoquer sessions</button></div></td>
+                </tr>
+                {detailOuvert === utilisateur.id && <tr><td className="admin-detail-cell" colSpan="6">
+                  {chargementDetail ? <p className="muted">Chargement de la fiche et du journal…</p> : detail?.id !== utilisateur.id ? <p className="muted">Aucun détail à afficher.</p> : <div className="admin-detail-grid">
+                    <div><h3>Fiche du compte</h3><p><strong>Créé le :</strong> {dateLisible(detail.created_at)}</p><p><strong>Adresse vérifiée le :</strong> {dateLisible(detail.email_verified_at)}</p><p><strong>Compte :</strong> {detail.is_active ? 'Actif' : 'Désactivé'}</p></div>
+                    <div><h3>Événements de sécurité</h3>{evenements.length ? <ul>{evenements.slice(0, 8).map((event) => <li key={event.id}><strong>{event.type}</strong> · {event.status} · {dateLisible(event.created_at)}{event.ip_address ? ` · ${event.ip_address}` : ''}</li>)}</ul> : <p className="muted">Aucun événement enregistré.</p>}</div>
+                  </div>}
+                </td></tr>}
+              </Fragment>
+            })}</tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="admin-pagination">
+        <span className="muted sm">Page {pagination.page ?? page} sur {Math.max(1, pagination.total_pages ?? 1)}</span>
+        <div className="row"><button className="btn btn-ghost btn-sm" disabled={chargement || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Précédent</button><button className="btn btn-ghost btn-sm" disabled={chargement || page >= (pagination.total_pages ?? 1)} onClick={() => setPage((current) => current + 1)}>Suivant</button></div>
+      </div>
+      <p className="sm muted admin-self-note">Pour éviter de perdre l’accès à l’administration, les actions sur votre propre rôle, compte et sessions sont désactivées.</p>
+    </section>
+  )
+}

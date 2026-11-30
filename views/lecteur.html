@@ -1,0 +1,17 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Laravel de zéro à pro – Leçon</title><link rel="stylesheet" href="assets/style.css"></head>
+<body><div class="player"><div class="stagev"><a class="sm muted" href="apprenant.html">← Mes cours</a>
+<h1 style="font-size:1.7rem;margin:8px 0 16px" id="t">Rôles et permissions</h1>
+<div class="video"><div class="play" style="width:78px;height:78px;font-size:1.8rem">▶</div><div class="tiles"><div class="tile">Moussa (formateur)</div><div class="tile">Vous</div></div>
+<div class="ctrl"><button aria-label="Micro">🎤</button><button aria-label="Caméra">📷</button><button aria-label="Partager l’écran">🖥</button><button class="end" aria-label="Quitter">✕</button></div></div>
+<div class="row between" style="margin:18px 0;flex-wrap:wrap"><div class="who"><span class="av">M</span>Moussa Diallo · replay de 18 min</div><button class="btn btn-sun" id="done">Marquer comme terminée</button></div>
+<div class="tabs" data-target=".pane"><button class="on" data-tab="n">Notes</button><button data-tab="q">Questions</button><button data-tab="r">Ressources</button></div>
+<div class="pane" id="n"><textarea rows="4" placeholder="Écrivez vos notes ici"></textarea></div>
+<div class="pane" id="q" hidden><div class="field"><input placeholder="Posez une question au formateur"></div><p class="muted sm">Aucune question pour le moment.</p></div>
+<div class="pane" id="r" hidden><a class="chip sky" href="#">📎 support-chapitre-3.pdf</a></div></div>
+<aside class="curr"><h3>Votre progression</h3><div class="prog" style="margin:10px 0 4px"><i id="bar" style="width:72%"></i></div><p class="sm muted" style="margin-bottom:18px"><span id="pc">72</span> % terminé</p>
+<h4 style="margin:10px 0">Chapitre 2 · Base de données</h4>
+<div class="les"><span class="dot ok">✓</span>Migrations</div><div class="les"><span class="dot ok">✓</span>Eloquent</div>
+<h4 style="margin:16px 0 10px">Chapitre 3 · Authentification</h4>
+<div class="les"><span class="dot ok">✓</span>Inscription et connexion</div><div class="les on"><span class="dot" id="d">3</span>Rôles et permissions</div><div class="les"><span class="dot">4</span>Projet guidé</div>
+<div class="les" style="background:var(--coral-l);margin-top:12px"><span>🔴</span>Live jeudi · 18 h</div></aside></div>
+<script src="assets/app.js"></script><script>done.onclick=()=>{d.className='dot ok';d.textContent='✓';bar.style.width='76%';pc.textContent='76';toast('Leçon terminée')}</script></body></html>

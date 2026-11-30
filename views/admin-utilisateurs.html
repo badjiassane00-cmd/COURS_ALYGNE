@@ -1,0 +1,10 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Utilisateurs – Alygne</title><link rel="stylesheet" href="assets/style.css"></head>
+<body data-role="admin"><div class="dash"><div id="side"></div><main class="main">
+<div class="bar"><h1 style="font-size:2rem">Utilisateurs</h1><div class="row"><input id="q" placeholder="Rechercher" style="width:240px" aria-label="Rechercher"><select style="width:auto" aria-label="Rôle"><option>Tous</option><option>Apprenant</option><option>Formateur</option><option>Admin</option></select></div></div>
+<div class="card tw"><table id="u"><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Statut</th><th></th></tr>
+<tr><td><b>Awa Ndiaye</b></td><td>awa@mail.sn</td><td><span class="chip sky">Apprenant</span></td><td><span class="chip teal">Actif</span></td><td><button class="btn btn-ghost btn-sm" data-toast="Compte suspendu">Suspendre</button></td></tr>
+<tr><td><b>Moussa Diallo</b></td><td>moussa@mail.sn</td><td><span class="chip">Formateur</span></td><td><span class="chip teal">Actif</span></td><td><button class="btn btn-ghost btn-sm" data-toast="Compte suspendu">Suspendre</button></td></tr>
+<tr><td><b>Fatou Sow</b></td><td>fatou@mail.sn</td><td><span class="chip">Formateur</span></td><td><span class="chip teal">Actif</span></td><td><button class="btn btn-ghost btn-sm" data-toast="Compte suspendu">Suspendre</button></td></tr>
+<tr><td><b>Pape Thiam</b></td><td>pape@mail.sn</td><td><span class="chip sky">Apprenant</span></td><td><span class="chip coral">Suspendu</span></td><td><button class="btn btn-sun btn-sm" data-toast="Compte réactivé">Réactiver</button></td></tr></table></div>
+</main></div><script src="assets/app.js"></script></body></html>
+<script>q.oninput=()=>document.querySelectorAll('#u tr:not(:first-child)').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q.value.toLowerCase()))</script>

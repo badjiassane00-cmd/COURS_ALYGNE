@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#173b62"/><stop offset="1" stop-color="#2e8fd6"/></linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="80" cy="40" r="120" fill="#fff" opacity=".07"/>
+  <g fill="#fff">
+    <rect x="245" y="67" width="150" height="72" rx="15" opacity=".96"/>
+    <rect x="110" y="223" width="150" height="72" rx="15" opacity=".8"/>
+    <rect x="380" y="223" width="150" height="72" rx="15" opacity=".8"/>
+  </g>
+  <g fill="none" stroke="#ffb400" stroke-linecap="round" stroke-width="12">
+    <path d="M320 139v36M185 175h270M185 175v48M455 175v48"/>
+  </g>
+  <g fill="#173b62">
+    <circle cx="285" cy="103" r="8"/><circle cx="320" cy="103" r="8"/><circle cx="355" cy="103" r="8"/>
+    <path d="M145 250h80v13h-80zM415 250h80v13h-80z"/>
+  </g>
+  <text x="320" y="338" fill="#fff" font-family="sans-serif" font-size="18" font-weight="700" text-anchor="middle">API · NODE.JS</text>
+</svg>

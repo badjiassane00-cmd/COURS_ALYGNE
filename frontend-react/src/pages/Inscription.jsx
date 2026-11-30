@@ -1,0 +1,92 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { inscrire, enregistrerSession } from '../api.js'
+
+export default function Inscription() {
+  const navigate = useNavigate()
+  const [nom, setNom] = useState('')
+  const [email, setEmail] = useState('')
+  const [motDePasse, setMotDePasse] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [erreur, setErreur] = useState('')
+  const [chargement, setChargement] = useState(false)
+
+  
+  async function soumettre(e) {
+    e.preventDefault()
+    setErreur('')
+
+    if (motDePasse !== confirmation) {
+      setErreur('Les deux mots de passe ne correspondent pas.')
+      return
+    }
+
+    setChargement(true)
+    try {
+      const session = await inscrire(nom, email, motDePasse, confirmation)
+      enregistrerSession(session)
+      navigate('/apprenant', { replace: true })
+    } catch (err) {
+      setErreur(err.message)
+    } finally {
+      setChargement(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <div className="side">
+        <Link className="logo" to="/"><i style={{ background: '#fff' }}>☀</i>Alygne</Link>
+        <div>
+          <h2 style={{ maxWidth: '14ch' }}>Votre prochain cours commence ici.</h2>
+          <p style={{ marginTop: 12, maxWidth: '34ch' }}>Achetez, suivez et terminez vos formations à votre rythme.</p>
+        </div>
+        <span />
+      </div>
+      <div className="form">
+        <form onSubmit={soumettre}>
+          <h1 style={{ fontSize: '2.2rem' }}>Créer un compte</h1>
+          <p className="muted" style={{ margin: '6px 0 22px' }}>Gratuit, en moins d’une minute.</p>
+          <div className="field">
+            <label htmlFor="nom">Nom complet</label>
+            <input id="nom" required minLength={2} maxLength={120} autoComplete="name" value={nom} onChange={(e) => setNom(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="email">E-mail</label>
+            <input id="email" type="email" required maxLength={190} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Mot de passe</label>
+            <input
+              id="password"
+              type="password"
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={motDePasse}
+              onChange={(e) => setMotDePasse(e.target.value)}
+            />
+            <span className="sm muted">8 caractères minimum, avec une majuscule, une minuscule et un chiffre.</span>
+          </div>
+          <div className="field">
+            <label htmlFor="password-confirmation">Confirmation du mot de passe</label>
+            <input
+              id="password-confirmation"
+              type="password"
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={confirmation}
+              onChange={(e) => setConfirmation(e.target.value)}
+            />
+          </div>
+          {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginBottom: 16, padding: '10px 14px' }}>{erreur}</p>}
+          <button className="btn btn-sun btn-block" disabled={chargement}>{chargement ? 'Création…' : 'Créer mon compte'}</button>
+          <p className="sm center muted" style={{ marginTop: 18 }}>Déjà inscrit ? <Link to="/login" style={{ color: 'var(--ink)', fontWeight: 700 }}>Se connecter</Link></p>
+        </form>
+      </div>
+    </div>
+  )
+}
