@@ -154,11 +154,11 @@ export default function DetailCours() {
             <div className="course-program-heading"><span className="section-kicker">VOTRE PARCOURS</span><h2 style={{ fontSize: '1.5rem', marginBottom: 0 }}>Programme</h2><p className="muted">Explorez le contenu de cette formation.</p></div>
             {inscription && lecons.length > 0 && <div className="lesson-reader card">
               <div className="lesson-reader-heading"><div><span className="section-kicker">REPRENDRE LA FORMATION</span><h3>{activeLesson?.title}</h3><p className="muted sm">{activeLesson?.moduleTitle}</p></div><span className="lesson-progress-badge">{lessonProgress}%</span></div>
-              <div className="lesson-reader-progress" role="progressbar" aria-label="Progression de la leçon" aria-valuemin="0" aria-valuemax="100" aria-valuenow={lessonProgress}><span style={{ width: `${lessonProgress}%` }} /></div>
+              <div className="lesson-reader-progress" role="progressbar" aria-label="Progression du chapitre" aria-valuemin="0" aria-valuemax="100" aria-valuenow={lessonProgress}><span style={{ width: `${lessonProgress}%` }} /></div>
               {mediaLecon?.type === 'file' ? <video className="lesson-video" src={mediaLecon.url} controls playsInline preload="metadata">Votre navigateur ne peut pas lire cette vidéo.</video>
                 : mediaLecon?.type === 'embed' ? <div className="lesson-video-frame"><iframe src={mediaLecon.url} title={`Vidéo : ${activeLesson.title}`} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>
-                  : activeLesson?.content ? <p className="lesson-reader-text">{activeLesson.content}</p> : <p className="muted">Le contenu de cette leçon sera bientôt disponible.</p>}
-              <button className="btn btn-sun" type="button" disabled={progressionEnCours || lessonProgress === 100} onClick={() => enregistrerProgression(100)}>{progressionEnCours ? 'Enregistrement…' : lessonProgress === 100 ? 'Leçon terminée' : 'Marquer cette leçon comme terminée'}</button>
+                  : activeLesson?.content ? <p className="lesson-reader-text">{activeLesson.content}</p> : <p className="muted">Le contenu de ce chapitre sera bientôt disponible.</p>}
+              <button className="btn btn-sun" type="button" disabled={progressionEnCours || lessonProgress === 100} onClick={() => enregistrerProgression(100)}>{progressionEnCours ? 'Enregistrement…' : lessonProgress === 100 ? 'Chapitre terminé' : 'Marquer ce chapitre comme terminé'}</button>
             </div>}
             {cours.modules.length ? cours.modules.map((module, index) => (
               <details key={module.id} open={index === 0}>

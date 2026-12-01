@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   activerLiveProgramme,
@@ -32,6 +32,13 @@ export default function LiveCours({ courseId, teacher = false }) {
   const [showStartForm, setShowStartForm] = useState(false)
   const [accessMode, setAccessMode] = useState('enrolled')
   const [scheduledLocal, setScheduledLocal] = useState('')
+  const [showPrejoin, setShowPrejoin] = useState(false)
+  const [prejoinAction, setPrejoinAction] = useState('create')
+  const [cameraEnabled, setCameraEnabled] = useState(false)
+  const [microphoneEnabled, setMicrophoneEnabled] = useState(false)
+  const [previewStream, setPreviewStream] = useState(null)
+  const [previewError, setPreviewError] = useState('')
+  const previewRef = useRef(null)
 
   async function refresh() {
     try {
@@ -56,7 +63,49 @@ export default function LiveCours({ courseId, teacher = false }) {
     return () => window.clearInterval(timer)
   }, [teacher, live?.id, live?.status, live?.access_mode])
 
+  useEffect(() => {
+    if (!showPrejoin || (!cameraEnabled && !microphoneEnabled)) {
+      setPreviewStream(null)
+      setPreviewError('')
+      return undefined
+    }
+    let active = true
+    let stream
+    setPreviewError('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setPreviewError('Votre navigateur ne permet pas de tester les périphériques ici. Vous pouvez continuer avec la caméra et le micro désactivés.')
+      return () => { active = false }
+    }
+    navigator.mediaDevices.getUserMedia({ audio: microphoneEnabled, video: cameraEnabled })
+      .then((result) => {
+        stream = result
+        if (active) setPreviewStream(result)
+        else result.getTracks().forEach((track) => track.stop())
+      })
+      .catch((error) => {
+        if (active) {
+          setPreviewError(error.name === 'NotAllowedError'
+            ? 'Autorisez l’accès au périphérique dans votre navigateur, ou désactivez-le pour continuer sans.'
+            : `Périphérique indisponible : ${error.message}`)
+        }
+      })
+    return () => {
+      active = false
+      stream?.getTracks().forEach((track) => track.stop())
+    }
+  }, [showPrejoin, cameraEnabled, microphoneEnabled])
+
+  useEffect(() => {
+    if (previewRef.current) previewRef.current.srcObject = previewStream
+  }, [previewStream, showPrejoin])
+
   async function start() {
+    setError('')
+    if (!scheduledLocal) {
+      setPrejoinAction('create')
+      setShowPrejoin(true)
+      return
+    }
     setBusy(true); setError('')
     try {
       const scheduledAt = scheduledLocal ? new Date(scheduledLocal).toISOString() : null
@@ -71,10 +120,25 @@ export default function LiveCours({ courseId, teacher = false }) {
   }
 
   async function activate() {
+    setError('')
+    setPrejoinAction('activate')
+    setShowPrejoin(true)
+  }
+
+  async function confirmPrejoin() {
     setBusy(true); setError('')
     try {
-      await activerLiveProgramme(live.id)
-      navigate(`/live/${live.id}`)
+      let session
+      if (prejoinAction === 'activate') {
+        await activerLiveProgramme(live.id)
+        session = live
+      } else {
+        session = await demarrerLive(courseId, accessMode, null)
+      }
+      sessionStorage.setItem(`live-media:${session.id}`, JSON.stringify({ audio: microphoneEnabled, video: cameraEnabled }))
+      previewStream?.getTracks().forEach((track) => track.stop())
+      setShowPrejoin(false)
+      navigate(`/live/${session.id}`)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
@@ -102,6 +166,10 @@ export default function LiveCours({ courseId, teacher = false }) {
   const scheduled = live?.status === 'scheduled'
   const schedulePassed = scheduled && new Date(live.scheduled_at).getTime() <= Date.now()
   const liveUrl = live ? `${location.origin}/live/${live.id}` : ''
+
+  // Dans Mes cours, ne pas encombrer les cartes avec un panneau vide.
+  // Le polling affiche automatiquement la carte dès qu'un direct est planifié ou lancé.
+  if (!teacher && !live) return null
 
   return <div className={`card live-course-panel${scheduled ? ' is-scheduled' : ''}${!teacher && live ? ' for-learner' : ''}`}>
     <div className="live-course-title-row">
@@ -134,6 +202,18 @@ export default function LiveCours({ courseId, teacher = false }) {
       {teacher && !scheduled && live.access_mode === 'waiting_room' && requests.filter((r) => r.status === 'pending').map((r) => <div className="row between" key={r.id} style={{ marginTop: 12 }}><span>{r.guest_name || r.learner?.name || 'Apprenant'} demande l’accès</span><span><button className="btn btn-sun" onClick={() => decide(r.id, 'accepted')}>Accepter</button> <button className="btn btn-ghost" onClick={() => decide(r.id, 'rejected')}>Refuser</button></span></div>)}
     </div>}
 
+    {showPrejoin && <div className="live-prejoin-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setShowPrejoin(false) }}>
+      <section className="live-prejoin-dialog" role="dialog" aria-modal="true" aria-labelledby={`live-prejoin-title-${courseId}`}>
+        <div className="live-prejoin-heading"><div><span className="section-kicker">AVANT LE DIRECT</span><h3 id={`live-prejoin-title-${courseId}`}>Préparez votre salle</h3><p className="muted">Choisissez vos périphériques. Ils restent désactivés tant que vous ne les activez pas.</p></div><button type="button" className="live-icon-button" aria-label="Fermer" disabled={busy} onClick={() => setShowPrejoin(false)}>×</button></div>
+        <div className="live-prejoin-preview">{cameraEnabled && previewStream?.getVideoTracks().length ? <video ref={previewRef} autoPlay muted playsInline /> : <div className="live-prejoin-camera-off"><span aria-hidden="true">▣</span><strong>Caméra désactivée</strong><small>Vous pourrez l’activer pendant le direct.</small></div>}</div>
+        <div className="live-prejoin-devices">
+          <label><input type="checkbox" checked={cameraEnabled} disabled={busy} onChange={(event) => setCameraEnabled(event.target.checked)} /><span><strong>Caméra</strong><small>{cameraEnabled ? 'Activée pour le direct' : 'Désactivée'}</small></span></label>
+          <label><input type="checkbox" checked={microphoneEnabled} disabled={busy} onChange={(event) => setMicrophoneEnabled(event.target.checked)} /><span><strong>Microphone</strong><small>{microphoneEnabled ? 'Activé pour le direct' : 'Désactivé'}</small></span></label>
+        </div>
+        {previewError && <p className="chip coral live-prejoin-error" role="alert">{previewError}</p>}
+        <div className="live-prejoin-actions"><button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setShowPrejoin(false)}>Annuler</button><button type="button" className="btn btn-sun" disabled={busy} onClick={confirmPrejoin}>{busy ? 'Préparation…' : 'Démarrer le direct'}</button></div>
+      </section>
+    </div>}
     {error && <p role="status" className="muted" style={{ marginTop: 12 }}>{error}</p>}
   </div>
 }

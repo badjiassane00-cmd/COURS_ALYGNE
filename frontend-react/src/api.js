@@ -126,7 +126,14 @@ export async function listerTousLesCours() {
     cours.push(...resultat.data)
   }
 
-  return cours
+  const idsVus = new Set()
+  return cours.filter((course) => {
+    if (course.id === undefined || course.id === null) return true
+    const id = String(course.id)
+    if (idsVus.has(id)) return false
+    idsVus.add(id)
+    return true
+  })
 }
 
 export async function obtenirCours(id) {

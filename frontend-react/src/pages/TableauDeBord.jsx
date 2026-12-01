@@ -230,6 +230,7 @@ export default function TableauDeBord({ titre }) {
                       <h3>{cours.titre}</h3>
                       <p className="sm muted" style={{ marginTop: 6 }}>Formateur : {cours.formateur}</p>
                       {index === 0 && coursRecents.has(cours.id) && <span className="recent-course-badge">Consulté récemment sur cet appareil</span>}
+                      <LiveCours courseId={cours.id} />
                       <div className="prog sun" style={{ marginTop: 16 }}><i style={{ width: `${progression}%` }} /></div>
                       <p className="sm muted" style={{ marginTop: 6 }}>Progression : {progression}%</p>
                       <Link className="btn btn-sun btn-block" style={{ marginTop: 16 }} to={`/cours/${cours.id}`}>Continuer</Link>

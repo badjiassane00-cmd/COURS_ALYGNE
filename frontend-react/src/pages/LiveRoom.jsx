@@ -1,22 +1,312 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Chat, ControlBar, GridLayout, LayoutContextProvider, LiveKitRoom, ParticipantTile, RoomAudioRenderer, useTracks } from '@livekit/components-react'
-import { Track } from 'livekit-client'
-import { demanderAccesLivePublic, estConnecte, obtenirLive, obtenirStatutDemandeLivePublic, rejoindreLive, rejoindreLivePublic, terminerLive } from '../api.js'
+import { createPortal } from 'react-dom'
+import { Chat, ControlBar, GridLayout, LayoutContextProvider, LiveKitRoom, ParticipantTile, RoomAudioRenderer, VideoTrack, useRoomContext, useTracks } from '@livekit/components-react'
+import { RoomEvent, Track } from 'livekit-client'
+import { demanderAccesLivePublic, estConnecte, obtenirLive, obtenirMonProfil, obtenirStatutDemandeLivePublic, rejoindreLive, rejoindreLivePublic, terminerLive } from '../api.js'
 
-function LiveMeeting({ live, teacher, onEnd, onError }) {
+const LIVE_TOPIC = 'netschool-live-interactions'
+
+function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageHand, onStageReaction }) {
+  const room = useRoomContext()
+  const [raisedHands, setRaisedHands] = useState({})
+  const [reactions, setReactions] = useState([])
+  const [poll, setPoll] = useState(null)
+  const [votes, setVotes] = useState({})
+  const [myVote, setMyVote] = useState(null)
+  const [showPollForm, setShowPollForm] = useState(false)
+  const [question, setQuestion] = useState('')
+  const [choices, setChoices] = useState(['', '', '', ''])
+  const [handRaised, setHandRaised] = useState(false)
+  const identity = room.localParticipant.identity
+  const displayName = profile?.name || room.localParticipant.name || 'Participant'
+
+  async function publish(packet, destinationIdentities = []) {
+    try {
+      await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(packet)), {
+        reliable: true,
+        topic: LIVE_TOPIC,
+        destinationIdentities,
+      })
+    } catch (error) {
+      onError(`Impossible d’envoyer cette interaction : ${error.message}`)
+    }
+  }
+
+  useEffect(() => {
+    function receive(payload, participant, _kind, topic) {
+      if (topic !== LIVE_TOPIC) return
+      try {
+        const packet = JSON.parse(new TextDecoder().decode(payload))
+        const senderId = participant?.identity || packet.identity
+        const senderName = participant?.name || packet.name || 'Participant'
+        if (!senderId) return
+        // LiveKit renvoie parfois à l'émetteur son propre paquet. L'état local
+        // est déjà mis à jour lors du clic : ne pas afficher la réaction deux fois.
+        if (senderId === identity) return
+        if (packet.type === 'hand') {
+          onStageHand(senderId, senderName, packet.active)
+          setRaisedHands((current) => {
+            const next = { ...current }
+            if (packet.active) next[senderId] = senderName
+            else delete next[senderId]
+            return next
+          })
+        } else if (packet.type === 'reaction') {
+          const reaction = { id: `${senderId}-${Date.now()}-${Math.random()}`, name: senderName, emoji: packet.emoji }
+          onStageReaction(reaction)
+          setReactions((current) => [...current.slice(-5), reaction])
+          window.setTimeout(() => setReactions((current) => current.filter((item) => item.id !== reaction.id)), 4000)
+        } else if (packet.type === 'poll' && senderId === teacherIdentity && packet.poll?.id && Array.isArray(packet.poll.choices)) {
+          setPoll(packet.poll)
+          setVotes({})
+          setMyVote(null)
+        } else if (packet.type === 'vote' && teacher && packet.poll_id === poll?.id && Number.isInteger(packet.choice)) {
+          setVotes((current) => ({ ...current, [senderId]: { name: senderName, choice: packet.choice } }))
+        } else if (packet.type === 'poll-close' && senderId === teacherIdentity && packet.poll_id === poll?.id) {
+          setPoll(null)
+          setVotes({})
+          setMyVote(null)
+        }
+      } catch {
+        // Ignore data packets that do not match this interaction protocol.
+      }
+    }
+    room.on(RoomEvent.DataReceived, receive)
+    return () => { room.off(RoomEvent.DataReceived, receive) }
+  }, [room, teacher, teacherIdentity, poll?.id, onError, identity, onStageHand, onStageReaction])
+
+  useEffect(() => {
+    if (!teacher || !poll) return undefined
+    const resendPoll = (participant) => publish({ type: 'poll', poll }, [participant.identity])
+    room.on(RoomEvent.ParticipantConnected, resendPoll)
+    return () => { room.off(RoomEvent.ParticipantConnected, resendPoll) }
+  }, [room, teacher, poll])
+
+  async function toggleHand() {
+    const active = !handRaised
+    setHandRaised(active)
+    setRaisedHands((current) => {
+      const next = { ...current }
+      if (active) next[identity] = displayName
+      else delete next[identity]
+      return next
+    })
+    onStageHand(identity, displayName, active)
+    await publish({ type: 'hand', active, identity, name: displayName })
+  }
+
+  async function envoyerReaction(emoji) {
+    const reaction = { id: `${identity}-${Date.now()}-${Math.random()}`, name: displayName, emoji }
+    onStageReaction(reaction)
+    setReactions((current) => [...current.slice(-5), reaction])
+    window.setTimeout(() => setReactions((current) => current.filter((item) => item.id !== reaction.id)), 4000)
+    await publish({ type: 'reaction', emoji, identity, name: displayName })
+  }
+
+  async function lancerQuestion(event) {
+    event.preventDefault()
+    const pollChoices = choices.map((value) => value.trim()).filter(Boolean)
+    if (question.trim().length < 5 || pollChoices.length < 2) return
+    const nextPoll = { id: crypto.randomUUID(), question: question.trim(), choices: pollChoices }
+    setPoll(nextPoll)
+    setVotes({})
+    setMyVote(null)
+    setQuestion('')
+    setChoices(['', '', '', ''])
+    setShowPollForm(false)
+    await publish({ type: 'poll', poll: nextPoll })
+  }
+
+  async function voter(choice) {
+    if (!poll || myVote !== null) return
+    setMyVote(choice)
+    if (teacher) setVotes((current) => ({ ...current, [identity]: { name: displayName, choice } }))
+    // Les votes sont adressés au professeur : ils ne polluent pas le flux
+    // partagé avec tous les participants.
+    await publish({ type: 'vote', poll_id: poll.id, choice, identity, name: displayName }, teacherIdentity ? [teacherIdentity] : [])
+  }
+
+  async function terminerQuestion() {
+    if (!poll) return
+    await publish({ type: 'poll-close', poll_id: poll.id })
+    setPoll(null)
+    setVotes({})
+    setMyVote(null)
+  }
+
+  const initials = displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+  const voteCounts = poll?.choices.map((_, index) => Object.values(votes).filter((vote) => vote.choice === index).length) || []
+
+  return <>
+    <section className="live-interactions" aria-label="Profil et interactions du direct">
+      <div className="live-profile-row">
+        <span className="live-profile-avatar" aria-hidden="true">{initials || 'N'}</span>
+        <span className="live-profile-copy"><strong>{displayName}</strong><small>{teacher ? 'Formateur' : 'Participant'}</small></span>
+        <span className="live-participant-count">{room.numParticipants} en ligne</span>
+      </div>
+      <div className="live-reaction-toolbar" aria-label="Réactions">
+        <button type="button" className={`live-hand-button${handRaised ? ' is-raised' : ''}`} aria-pressed={handRaised} onClick={toggleHand}>{handRaised ? '✋ Baisser la main' : '✋ Lever la main'}</button>
+        <span className="live-quick-reactions">
+          {[['👏', 'Applaudir'], ['❤️', 'Envoyer un cœur'], ['✨', 'Envoyer un bravo']].map(([emoji, label]) => <button type="button" key={emoji} aria-label={label} title={label} onClick={() => envoyerReaction(emoji)}>{emoji}</button>)}
+        </span>
+      </div>
+      {Object.keys(raisedHands).length > 0 && <div className="live-raised-hands" role="status"><strong>✋ Mains levées</strong><span>{Object.values(raisedHands).join(' · ')}</span></div>}
+      {reactions.length > 0 && <div className="live-reaction-feed" aria-live="polite">{reactions.slice(-3).map((reaction) => <span className="live-reaction-toast" key={reaction.id}><b>{reaction.emoji}</b> {reaction.name}</span>)}</div>}
+      <div className="live-poll-area">
+        {teacher && !poll && !showPollForm && <button type="button" className="live-poll-create" onClick={() => setShowPollForm(true)}>＋ Poser une question QCM</button>}
+        {teacher && showPollForm && <form className="live-poll-form" onSubmit={lancerQuestion}>
+          <div className="row between"><strong>Nouvelle question</strong><button type="button" className="live-icon-button" aria-label="Fermer" onClick={() => setShowPollForm(false)}>×</button></div>
+          <label>Question<input required minLength={5} maxLength={240} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ex. Quel élément structure une page HTML ?" /></label>
+          {choices.map((choice, index) => <label key={index}>Choix {index + 1}<input maxLength={100} value={choice} onChange={(event) => setChoices((current) => current.map((value, item) => item === index ? event.target.value : value))} placeholder={`Réponse ${index + 1}`} /></label>)}
+          <button type="submit" className="btn btn-sun btn-block" disabled={choices.filter((choice) => choice.trim()).length < 2}>Lancer le QCM</button>
+        </form>}
+        {poll && <div className="live-poll-card" role="group" aria-label="Question à choix multiples">
+          <div className="live-poll-heading"><span>QUIZ EN DIRECT</span>{teacher && <button type="button" className="live-icon-button" aria-label="Terminer le QCM" onClick={terminerQuestion}>×</button>}</div>
+          <strong>{poll.question}</strong>
+          <div className="live-poll-choices">{poll.choices.map((choice, index) => <button type="button" key={`${poll.id}-${index}`} className={`live-poll-choice${myVote === index ? ' is-selected' : ''}`} disabled={myVote !== null} onClick={() => voter(index)}><span>{choice}</span>{teacher && <b>{voteCounts[index] || 0}</b>}</button>)}</div>
+          {myVote !== null && !teacher && <small role="status">Réponse envoyée. Merci !</small>}
+          {teacher && <small>{Object.keys(votes).length} réponse{Object.keys(votes).length > 1 ? 's' : ''}</small>}
+        </div>}
+      </div>
+    </section>
+    <div className="livekit-chat-stream" aria-label="Commentaires du direct"><Chat /></div>
+  </>
+}
+
+function LivePrejoin({ onJoin }) {
+  const [video, setVideo] = useState(false)
+  const [audio, setAudio] = useState(false)
+  const [stream, setStream] = useState(null)
+  const [deviceError, setDeviceError] = useState('')
+  const previewRef = useRef(null)
+
+  useEffect(() => {
+    if (!video && !audio) {
+      setStream(null)
+      setDeviceError('')
+      return undefined
+    }
+    let active = true
+    let currentStream
+    const getUserMedia = navigator.mediaDevices?.getUserMedia
+    if (!getUserMedia) {
+      setDeviceError('La prévisualisation des périphériques n’est pas disponible dans ce navigateur.')
+      return () => { active = false }
+    }
+    getUserMedia.call(navigator.mediaDevices, { video, audio })
+      .then((mediaStream) => {
+        currentStream = mediaStream
+        if (active) setStream(mediaStream)
+        else mediaStream.getTracks().forEach((track) => track.stop())
+      })
+      .catch((error) => {
+        if (active) setDeviceError(error.name === 'NotAllowedError'
+          ? 'Autorisez l’accès au périphérique dans le navigateur ou laissez-le désactivé.'
+          : `Périphérique indisponible : ${error.message}`)
+      })
+    return () => {
+      active = false
+      currentStream?.getTracks().forEach((track) => track.stop())
+    }
+  }, [video, audio])
+
+  useEffect(() => {
+    if (previewRef.current) previewRef.current.srcObject = stream
+  }, [stream])
+
+  function join() {
+    stream?.getTracks().forEach((track) => track.stop())
+    onJoin({ audio, video })
+  }
+
+  return createPortal(<main className="live-prejoin-backdrop live-learner-prejoin-backdrop" role="presentation">
+    <section className="live-prejoin-dialog" role="dialog" aria-modal="true" aria-labelledby="live-learner-prejoin-title">
+      <div className="live-prejoin-heading"><div><span className="section-kicker">AVANT DE REJOINDRE</span><h3 id="live-learner-prejoin-title">Préparez votre participation</h3><p className="muted">Votre caméra et votre micro sont désactivés. Activez ceux que vous souhaitez utiliser.</p></div></div>
+      <div className="live-prejoin-preview">{video && stream?.getVideoTracks().length ? <video ref={previewRef} autoPlay muted playsInline /> : <div className="live-prejoin-camera-off"><span aria-hidden="true">▣</span><strong>Caméra désactivée</strong><small>Vous pourrez l’activer pendant le direct.</small></div>}</div>
+      <div className="live-prejoin-devices">
+        <label><input type="checkbox" checked={video} onChange={(event) => setVideo(event.target.checked)} /><span><strong>Caméra</strong><small>{video ? 'Activée' : 'Désactivée'}</small></span></label>
+        <label><input type="checkbox" checked={audio} onChange={(event) => setAudio(event.target.checked)} /><span><strong>Microphone</strong><small>{audio ? 'Activé' : 'Désactivé'}</small></span></label>
+      </div>
+      {deviceError && <p className="chip coral live-prejoin-error" role="alert">{deviceError}</p>}
+      <div className="live-prejoin-actions"><button type="button" className="btn btn-sun" onClick={join}>Rejoindre le live</button></div>
+    </section>
+  </main>, document.body)
+}
+
+function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
   const [shareExpanded, setShareExpanded] = useState(false)
+  const [stageHands, setStageHands] = useState({})
+  const [stageReactions, setStageReactions] = useState([])
+  const roomLayoutRef = useRef(null)
+  const onStageHand = useCallback((identity, name, active) => {
+    setStageHands((current) => {
+      const next = { ...current }
+      if (active) next[identity] = name
+      else delete next[identity]
+      return next
+    })
+  }, [])
+  const onStageReaction = useCallback((reaction) => {
+    setStageReactions((current) => [...current.slice(-4), reaction])
+    window.setTimeout(() => setStageReactions((current) => current.filter((item) => item.id !== reaction.id)), 4000)
+  }, [])
   const tracks = useTracks([
-    { source: Track.Source.Camera, withPlaceholder: true },
+    { source: Track.Source.Camera, withPlaceholder: false },
     { source: Track.Source.ScreenShare, withPlaceholder: false },
   ], { onlySubscribed: false })
   const screenShareTrack = tracks.find((track) => track.source === Track.Source.ScreenShare)
+  const cameraTracks = tracks.filter((track) => track.source === Track.Source.Camera)
 
   useEffect(() => {
-    if (!screenShareTrack) setShareExpanded(false)
+    if (!screenShareTrack) {
+      if (document.fullscreenElement === roomLayoutRef.current) void document.exitFullscreen().catch(() => {})
+      setShareExpanded(false)
+    }
   }, [screenShareTrack])
 
-  return <LayoutContextProvider><div className={`livekit-room-layout${shareExpanded ? ' is-share-expanded' : ''}`}>
+  useEffect(() => {
+    function synchronizeFullscreen() {
+      if (document.fullscreenElement) {
+        setShareExpanded(document.fullscreenElement === roomLayoutRef.current)
+      } else if (roomLayoutRef.current?.dataset.fullscreenRequested === 'true') {
+        roomLayoutRef.current.dataset.fullscreenRequested = 'false'
+        setShareExpanded(false)
+      }
+    }
+    function leaveCssFullscreen(event) {
+      if (event.key === 'Escape' && !document.fullscreenElement && roomLayoutRef.current?.dataset.fullscreenRequested === 'true') {
+        roomLayoutRef.current.dataset.fullscreenRequested = 'false'
+        setShareExpanded(false)
+      }
+    }
+    document.addEventListener('fullscreenchange', synchronizeFullscreen)
+    window.addEventListener('keydown', leaveCssFullscreen)
+    return () => {
+      document.removeEventListener('fullscreenchange', synchronizeFullscreen)
+      window.removeEventListener('keydown', leaveCssFullscreen)
+    }
+  }, [])
+
+  async function toggleExpandedShare() {
+    if (shareExpanded) {
+      if (document.fullscreenElement === roomLayoutRef.current) {
+        await document.exitFullscreen().catch(() => {})
+      }
+      roomLayoutRef.current?.setAttribute('data-fullscreen-requested', 'false')
+      setShareExpanded(false)
+      return
+    }
+
+    setShareExpanded(true)
+    const layout = roomLayoutRef.current
+    if (layout?.requestFullscreen) {
+      layout.setAttribute('data-fullscreen-requested', 'true')
+      try { await layout.requestFullscreen() } catch { /* Le mode plein écran CSS prend le relais. */ }
+    }
+  }
+
+  return <LayoutContextProvider><div ref={roomLayoutRef} className={`livekit-room-layout${shareExpanded ? ' is-share-expanded' : ''}`}>
     <header className="livekit-header">
       <strong><span aria-hidden="true">🔴</span> Live NetSchool</strong>
       <div className="row livekit-header-actions">
@@ -26,16 +316,27 @@ function LiveMeeting({ live, teacher, onEnd, onError }) {
     </header>
     <div className={`livekit-meeting-content${shareExpanded ? ' is-share-expanded' : ''}`}>
       <section className="livekit-stage" aria-label="Vidéo de la réunion">
-        <div className="livekit-stage-video">
+        <div className={`livekit-stage-video${shareExpanded && screenShareTrack ? ' is-share-expanded' : ''}`}>
           {shareExpanded && screenShareTrack
-            ? <ParticipantTile className="livekit-expanded-share" trackRef={screenShareTrack} />
-            : <GridLayout tracks={tracks}><ParticipantTile /></GridLayout>}
+            ? <div className="livekit-expanded-share"><VideoTrack trackRef={screenShareTrack} /></div>
+            : screenShareTrack
+              ? <div className="live-presentation-layout">
+                <div className="live-presentation-main"><VideoTrack trackRef={screenShareTrack} /></div>
+                {cameraTracks.length > 0 && <div className="live-presentation-cameras"><GridLayout tracks={cameraTracks}><ParticipantTile /></GridLayout></div>}
+              </div>
+              : cameraTracks.length > 0
+                ? <GridLayout tracks={cameraTracks}><ParticipantTile /></GridLayout>
+                : <div className="live-stage-empty"><span aria-hidden="true">◉</span><strong>La caméra est désactivée</strong><small>Vous pouvez suivre les commentaires et le partage d’écran.</small></div>}
+          {!shareExpanded && <>
+            {Object.keys(stageHands).length > 0 && <div className="live-stage-hands" aria-live="polite">✋ {Object.values(stageHands).slice(0, 3).join(' · ')}{Object.keys(stageHands).length > 3 ? ` +${Object.keys(stageHands).length - 3}` : ''}</div>}
+            <div className="live-stage-reactions" aria-live="polite">{stageReactions.slice(-4).map((reaction) => <span className="live-stage-reaction" key={reaction.id} title={reaction.name}>{reaction.emoji}<small>{reaction.name}</small></span>)}</div>
+          </>}
           {screenShareTrack && <button
             type="button"
             className="btn btn-ghost livekit-share-expand"
-            onClick={() => setShareExpanded((expanded) => !expanded)}
+            onClick={toggleExpandedShare}
             aria-pressed={shareExpanded}
-          >{shareExpanded ? 'Réduire le partage' : 'Agrandir le partage'}</button>}
+          >{shareExpanded ? 'Réduire le partage' : 'Plein écran'}</button>}
         </div>
         <ControlBar
           variation="verbose"
@@ -43,8 +344,8 @@ function LiveMeeting({ live, teacher, onEnd, onError }) {
           onDeviceError={({ error }) => onError(`Impossible d’activer ce périphérique : ${error.message}`)}
         />
       </section>
-      <aside className="livekit-chat-panel" aria-label="Commentaires du direct">
-        <Chat />
+      <aside className="livekit-sidebar" aria-label="Chat et interactions du direct">
+        <LiveInteractions profile={profile} teacher={teacher} teacherIdentity={live?.teacher_id} onError={onError} onStageHand={onStageHand} onStageReaction={onStageReaction} />
       </aside>
     </div>
     <RoomAudioRenderer />
@@ -58,9 +359,29 @@ export default function LiveRoom() {
   const [credentials, setCredentials] = useState(null)
   const [guestRequestId, setGuestRequestId] = useState('')
   const [name, setName] = useState('')
+  const [profile, setProfile] = useState(null)
+  const [mediaPreferences, setMediaPreferences] = useState({ audio: false, video: false })
+  const [readyToJoin, setReadyToJoin] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const isTeacher = localStorage.getItem('role') === 'teacher'
+  const isTeacher = (profile?.role ?? localStorage.getItem('role')) === 'teacher'
+
+  useEffect(() => {
+    if (!credentials) return
+    if (!isTeacher) {
+      setMediaPreferences({ audio: false, video: false })
+      setReadyToJoin(false)
+      return
+    }
+    try { setMediaPreferences(JSON.parse(sessionStorage.getItem(`live-media:${sessionId}`) || '{"audio":false,"video":false}')) }
+    catch { setMediaPreferences({ audio: false, video: false }) }
+    setReadyToJoin(true)
+  }, [credentials, isTeacher, sessionId])
+
+  function confirmJoin(preferences) {
+    setMediaPreferences(preferences)
+    setReadyToJoin(true)
+  }
 
   async function joinAsUser() {
     setError(''); setLoading(true)
@@ -73,6 +394,7 @@ export default function LiveRoom() {
   async function joinAsGuest(event) {
     event.preventDefault(); setError(''); setLoading(true)
     try {
+      setProfile({ name: name.trim(), role: 'guest' })
       if (live?.access_mode === 'waiting_room') {
         const request = await demanderAccesLivePublic(sessionId, name.trim())
         setGuestRequestId(request.request_id)
@@ -88,6 +410,11 @@ export default function LiveRoom() {
     obtenirLive(sessionId).then(async (current) => {
       if (cancelled) return
       setLive(current)
+      if (estConnecte()) {
+        const currentProfile = await obtenirMonProfil()
+        if (cancelled) return
+        setProfile(currentProfile)
+      }
       if (current.status === 'scheduled') return
       if (current.status !== 'live') { setError('Ce live est terminé.'); return }
       if (estConnecte()) await joinAsUser()
@@ -138,12 +465,14 @@ export default function LiveRoom() {
     catch (e) { setError(e.message) }
   }
 
-  if (credentials) return <main className="livekit-page">
-    <LiveKitRoom token={credentials.participant_token} serverUrl={credentials.server_url} connect audio={false} video={false} onError={(e) => setError(e.message)} onDisconnected={() => {}}>
-      <LiveMeeting live={live} teacher={isTeacher} onEnd={endLive} onError={setError} />
+  if (credentials && readyToJoin) return <main className="livekit-page">
+    <LiveKitRoom token={credentials.participant_token} serverUrl={credentials.server_url} connect audio={mediaPreferences.audio === true} video={mediaPreferences.video === true} onError={(e) => setError(e.message)} onDisconnected={() => {}}>
+      <LiveMeeting live={live} teacher={isTeacher} profile={profile} onEnd={endLive} onError={setError} />
     </LiveKitRoom>
     {error && <p role="alert" className="livekit-error">{error}</p>}
   </main>
+
+  if (credentials && !readyToJoin) return <LivePrejoin onJoin={confirmJoin} />
 
   return <main className="livekit-entry">
     <div className="card" style={{ width: 'min(520px, 100%)' }}>
