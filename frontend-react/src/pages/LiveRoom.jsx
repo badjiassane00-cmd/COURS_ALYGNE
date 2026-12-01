@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
 import { Chat, ControlBar, GridLayout, LayoutContextProvider, LiveKitRoom, ParticipantTile, RoomAudioRenderer, VideoTrack, useRoomContext, useTracks } from '@livekit/components-react'
 import { RoomEvent, Track } from 'livekit-client'
-import { demanderAccesLivePublic, estConnecte, obtenirLive, obtenirMonProfil, obtenirStatutDemandeLivePublic, rejoindreLive, rejoindreLivePublic, terminerLive } from '../api.js'
+import { annulerDemandeAccesLivePublic, annulerMaDemandeAccesLive, demanderAccesLivePublic, estConnecte, obtenirLive, obtenirMonProfil, obtenirStatutDemandeLivePublic, rejoindreLive, rejoindreLivePublic, terminerLive } from '../api.js'
 
 const LIVE_TOPIC = 'netschool-live-interactions'
 
@@ -174,7 +174,7 @@ function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageH
   </>
 }
 
-function LivePrejoin({ onJoin }) {
+function LivePrejoin({ onJoin, onCancel }) {
   const [video, setVideo] = useState(false)
   const [audio, setAudio] = useState(false)
   const [stream, setStream] = useState(null)
@@ -229,7 +229,7 @@ function LivePrejoin({ onJoin }) {
         <label><input type="checkbox" checked={audio} onChange={(event) => setAudio(event.target.checked)} /><span><strong>Microphone</strong><small>{audio ? 'Activé' : 'Désactivé'}</small></span></label>
       </div>
       {deviceError && <p className="chip coral live-prejoin-error" role="alert">{deviceError}</p>}
-      <div className="live-prejoin-actions"><button type="button" className="btn btn-sun" onClick={join}>Rejoindre le live</button></div>
+      <div className="live-prejoin-actions"><button type="button" className="btn btn-ghost" onClick={onCancel}>Annuler et quitter</button><button type="button" className="btn btn-sun" onClick={join}>Rejoindre le live</button></div>
     </section>
   </main>, document.body)
 }
@@ -358,6 +358,7 @@ export default function LiveRoom() {
   const [live, setLive] = useState(null)
   const [credentials, setCredentials] = useState(null)
   const [guestRequestId, setGuestRequestId] = useState('')
+  const [waitingForApproval, setWaitingForApproval] = useState(false)
   const [name, setName] = useState('')
   const [profile, setProfile] = useState(null)
   const [mediaPreferences, setMediaPreferences] = useState({ audio: false, video: false })
@@ -387,7 +388,8 @@ export default function LiveRoom() {
     setError(''); setLoading(true)
     try {
       const result = await rejoindreLive(sessionId)
-      if (result.status === 'waiting') { setCredentials(null); setError('Votre demande est en attente de l’accord du professeur. Cliquez sur « Vérifier mon accès » après son acceptation.'); return }
+      if (result.status === 'waiting') { setCredentials(null); setWaitingForApproval(true); setError('Votre demande est en attente de l’accord du professeur. Cliquez sur « Vérifier mon accès » après son acceptation.'); return }
+      setWaitingForApproval(false)
       setCredentials(result)
     } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
@@ -403,6 +405,19 @@ export default function LiveRoom() {
       setCredentials(await rejoindreLivePublic(sessionId, name.trim()))
     }
     catch (e) { setError(e.message) } finally { setLoading(false) }
+  }
+
+  async function cancelAccessRequest() {
+    setError('')
+    setLoading(true)
+    try {
+      if (guestRequestId) await annulerDemandeAccesLivePublic(sessionId, guestRequestId)
+      else if (estConnecte() && live?.access_mode === 'waiting_room') await annulerMaDemandeAccesLive(sessionId)
+      setGuestRequestId('')
+      setWaitingForApproval(false)
+      setCredentials(null)
+      navigate(live?.course_id ? `/cours/${live.course_id}` : '/cours', { replace: true })
+    } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
 
   useEffect(() => {
@@ -442,14 +457,14 @@ export default function LiveRoom() {
   }, [live?.status, sessionId])
 
   useEffect(() => {
-    if (!guestRequestId) return undefined
+    if (!guestRequestId || credentials) return undefined
     let cancelled = false
     let timer
     async function verifierDemande() {
       try {
         const result = await obtenirStatutDemandeLivePublic(sessionId, guestRequestId)
         if (cancelled) return
-        if (result.status === 'allowed') setCredentials(result)
+        if (result.status === 'allowed') { setCredentials(result); return }
         else if (result.status === 'rejected') setError('Le professeur a refusé votre demande d’accès.')
         else timer = window.setTimeout(verifierDemande, 3000)
       } catch (e) {
@@ -458,7 +473,7 @@ export default function LiveRoom() {
     }
     verifierDemande()
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [guestRequestId, sessionId])
+  }, [guestRequestId, sessionId, credentials])
 
   async function endLive() {
     try { await terminerLive(sessionId); navigate('/formateur', { replace: true }) }
@@ -472,7 +487,7 @@ export default function LiveRoom() {
     {error && <p role="alert" className="livekit-error">{error}</p>}
   </main>
 
-  if (credentials && !readyToJoin) return <LivePrejoin onJoin={confirmJoin} />
+  if (credentials && !readyToJoin) return <LivePrejoin onJoin={confirmJoin} onCancel={cancelAccessRequest} />
 
   return <main className="livekit-entry">
     <div className="card" style={{ width: 'min(520px, 100%)' }}>
@@ -481,10 +496,10 @@ export default function LiveRoom() {
       {loading && <p className="muted" style={{ marginTop: 12 }}>Connexion à la salle…</p>}
       {live?.status === 'scheduled' && <p role="status" className="chip teal" style={{ display: 'block', marginTop: 16, padding: 12 }}>📅 Direct prévu le {new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(live.scheduled_at))}. Cette page rejoindra la salle automatiquement dès son démarrage.</p>}
       {live?.status === 'live' && ['public', 'waiting_room'].includes(live?.access_mode) && !credentials && !estConnecte() && !guestRequestId && <form onSubmit={joinAsGuest} style={{ marginTop: 20 }}><div className="field"><label htmlFor="guest-name">Votre nom</label><input id="guest-name" required maxLength="80" value={name} onChange={(e) => setName(e.target.value)} /></div><button className="btn btn-sun" disabled={loading}>{loading ? 'Envoi…' : live.access_mode === 'waiting_room' ? 'Demander l’accès' : 'Entrer dans le live'}</button></form>}
-      {guestRequestId && !error && !credentials && <p role="status" className="chip teal" style={{ display: 'block', marginTop: 16, padding: 12 }}>Demande envoyée. Cette page rejoindra le live dès que le professeur acceptera.</p>}
+      {guestRequestId && !error && !credentials && <div className="live-request-pending" role="status"><p className="chip teal" style={{ display: 'block', padding: 12 }}>Demande envoyée. Cette page rejoindra le live dès que le professeur acceptera.</p><button className="btn btn-ghost" disabled={loading} onClick={cancelAccessRequest}>{loading ? 'Annulation…' : 'Annuler ma demande'}</button></div>}
       {!estConnecte() && !['public', 'waiting_room'].includes(live?.access_mode) && <p style={{ marginTop: 16 }}>Connectez-vous avec un compte apprenant inscrit pour rejoindre cette séance. <Link to={`/login?next=${encodeURIComponent(`/live/${sessionId}`)}`}>Se connecter</Link></p>}
       {error && <p role="status" className="chip coral" style={{ display: 'block', marginTop: 16, padding: 12 }}>{error}</p>}
-      {live?.access_mode === 'waiting_room' && estConnecte() && !credentials && <button className="btn btn-sun" style={{ marginTop: 16 }} disabled={loading} onClick={joinAsUser}>Vérifier mon accès</button>}
+      {live?.access_mode === 'waiting_room' && estConnecte() && !credentials && <div className="live-request-pending"><button className="btn btn-sun" disabled={loading} onClick={joinAsUser}>Vérifier mon accès</button>{waitingForApproval && <button className="btn btn-ghost" disabled={loading} onClick={cancelAccessRequest}>{loading ? 'Annulation…' : 'Annuler ma demande'}</button>}</div>}
     </div>
   </main>
 }

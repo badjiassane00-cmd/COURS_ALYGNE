@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { roleActuel, seConnecter, enregistrerSession } from '../api.js'
 import { ACCUEIL_PAR_ROLE } from '../router/roles.js'
+import ChampMotDePasse from '../components/ChampMotDePasse.jsx'
 
 export default function Connexion() {
   const navigate = useNavigate()
@@ -48,7 +49,7 @@ export default function Connexion() {
           </div>
           <div className="field">
             <label htmlFor="password">Mot de passe</label>
-            <input id="password" type="password" required autoComplete="current-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} />
+            <ChampMotDePasse id="password" required autoComplete="current-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} />
           </div>
           {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginBottom: 16, padding: '10px 14px' }}>{erreur}</p>}
           <button className="btn btn-sun btn-block" disabled={chargement}>{chargement ? 'Connexion…' : 'Se connecter'}</button>

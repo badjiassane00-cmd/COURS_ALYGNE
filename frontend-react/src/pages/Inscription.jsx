@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { inscrire, enregistrerSession } from '../api.js'
+import ChampMotDePasse from '../components/ChampMotDePasse.jsx'
 
 export default function Inscription() {
   const navigate = useNavigate()
@@ -57,9 +58,8 @@ export default function Inscription() {
           </div>
           <div className="field">
             <label htmlFor="password">Mot de passe</label>
-            <input
+            <ChampMotDePasse
               id="password"
-              type="password"
               required
               minLength={8}
               maxLength={128}
@@ -71,9 +71,8 @@ export default function Inscription() {
           </div>
           <div className="field">
             <label htmlFor="password-confirmation">Confirmation du mot de passe</label>
-            <input
+            <ChampMotDePasse
               id="password-confirmation"
-              type="password"
               required
               minLength={8}
               maxLength={128}

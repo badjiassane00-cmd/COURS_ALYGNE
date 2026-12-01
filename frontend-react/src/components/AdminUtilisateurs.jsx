@@ -8,6 +8,7 @@ import {
   obtenirUtilisateur,
   revoquerSessionsUtilisateur,
 } from '../api.js'
+import ChampMotDePasse from './ChampMotDePasse.jsx'
 
 const FORMULAIRE_INITIAL = {
   name: '',
@@ -220,8 +221,8 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
         <div className="grid g2">
           <div className="field"><label htmlFor="admin-user-name">Nom complet</label><input id="admin-user-name" required minLength={2} maxLength={120} autoComplete="name" value={formulaire.name} onChange={(event) => setFormulaire({ ...formulaire, name: event.target.value })} /></div>
           <div className="field"><label htmlFor="admin-user-email">Adresse e-mail</label><input id="admin-user-email" type="email" required maxLength={190} autoComplete="email" value={formulaire.email} onChange={(event) => setFormulaire({ ...formulaire, email: event.target.value })} /></div>
-          <div className="field"><label htmlFor="admin-user-password">Mot de passe initial</label><input id="admin-user-password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={formulaire.password} onChange={(event) => setFormulaire({ ...formulaire, password: event.target.value })} /><span className="sm muted">8 caractères minimum, majuscule, minuscule et chiffre.</span></div>
-          <div className="field"><label htmlFor="admin-user-confirm">Confirmer le mot de passe</label><input id="admin-user-confirm" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={formulaire.password_confirmation} onChange={(event) => setFormulaire({ ...formulaire, password_confirmation: event.target.value })} /></div>
+          <div className="field"><label htmlFor="admin-user-password">Mot de passe initial</label><ChampMotDePasse id="admin-user-password" required minLength={8} maxLength={128} autoComplete="new-password" value={formulaire.password} onChange={(event) => setFormulaire({ ...formulaire, password: event.target.value })} /><span className="sm muted">8 caractères minimum, majuscule, minuscule et chiffre.</span></div>
+          <div className="field"><label htmlFor="admin-user-confirm">Confirmer le mot de passe</label><ChampMotDePasse id="admin-user-confirm" required minLength={8} maxLength={128} autoComplete="new-password" value={formulaire.password_confirmation} onChange={(event) => setFormulaire({ ...formulaire, password_confirmation: event.target.value })} /></div>
           <div className="field"><label htmlFor="admin-user-role">Rôle</label><select id="admin-user-role" value={formulaire.role} onChange={(event) => setFormulaire({ ...formulaire, role: event.target.value })}><option value="learner">Apprenant</option><option value="teacher">Formateur</option><option value="admin">Administrateur</option></select></div>
           <div className="field admin-create-options"><label><input type="checkbox" checked={formulaire.is_active} onChange={(event) => setFormulaire({ ...formulaire, is_active: event.target.checked })} /> Compte actif</label><label><input type="checkbox" checked={formulaire.email_verified} onChange={(event) => setFormulaire({ ...formulaire, email_verified: event.target.checked })} /> Adresse e-mail vérifiée</label></div>
         </div>

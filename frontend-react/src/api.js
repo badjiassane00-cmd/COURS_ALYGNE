@@ -262,6 +262,12 @@ export async function demanderAccesLivePublic(sessionId, display_name) {
 export async function obtenirStatutDemandeLivePublic(sessionId, requestId) {
   return (await fetch(`${URL_API}/api/live/${sessionId}/public-requests/${requestId}`).then((r) => lireReponse(r, 'Impossible de vérifier la demande d’accès.'))).data
 }
+export async function annulerDemandeAccesLivePublic(sessionId, requestId) {
+  return (await fetch(`${URL_API}/api/live/${sessionId}/public-requests/${requestId}`, { method: 'DELETE' }).then((r) => lireReponse(r, 'Impossible d’annuler la demande d’accès.'))).data
+}
+export async function annulerMaDemandeAccesLive(sessionId) {
+  return (await requeteAuthentifiee(`/api/live/${sessionId}/my-request`, { method: 'DELETE' })).data
+}
 export async function terminerLive(sessionId) {
   return (await requeteAuthentifiee(`/api/live/${sessionId}/end`, { method: 'POST' })).data
 }
