@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { creerLeconModule, creerModuleCours, obtenirCours } from '../api.js'
+import { creerLeconModule, creerModuleCours, obtenirCours, supprimerModuleCours } from '../api.js'
 
 export default function EditeurContenuCours({ cours }) {
   const [ouvert, setOuvert] = useState(false)
@@ -10,6 +10,7 @@ export default function EditeurContenuCours({ cours }) {
   const [titreChapitre, setTitreChapitre] = useState('')
   const [contenuChapitre, setContenuChapitre] = useState('')
   const [chargement, setChargement] = useState(false)
+  const [moduleSuppression, setModuleSuppression] = useState('')
   const [erreur, setErreur] = useState('')
   const [message, setMessage] = useState('')
 
@@ -54,6 +55,29 @@ export default function EditeurContenuCours({ cours }) {
     } catch (error) { setErreur(error.message) } finally { setChargement(false) }
   }
 
+  async function supprimerModule(module) {
+    const contientChapitres = (module.lessons?.length ?? 0) > 0
+    const confirmation = window.confirm(
+      contientChapitres
+        ? `Supprimer « ${module.title} » et ses ${module.lessons.length} chapitre(s) ? Cette action est définitive.`
+        : `Supprimer le module « ${module.title} » ? Cette action est définitive.`,
+    )
+    if (!confirmation) return
+
+    setErreur(''); setMessage(''); setModuleSuppression(module.id)
+    try {
+      await supprimerModuleCours(module.id)
+      const modulesRestants = modules.filter((item) => item.id !== module.id)
+      setModules(modulesRestants)
+      if (moduleId === module.id) setModuleId(modulesRestants[0]?.id ?? '')
+      setMessage('Le module a été supprimé.')
+    } catch (error) {
+      setErreur(error.message || 'La suppression du module a échoué. Réessayez.')
+    } finally {
+      setModuleSuppression('')
+    }
+  }
+
   const nombreChapitres = modules.reduce((total, module) => total + (module.lessons?.length ?? 0), 0)
 
   return <div className="course-content-editor">
@@ -69,9 +93,11 @@ export default function EditeurContenuCours({ cours }) {
       {modules.length > 0 ? <ol className="course-module-list">{modules.map((module, index) => <li className={`course-module-card${module.id === moduleId ? ' is-selected' : ''}`} key={module.id}>
         <span className="course-module-number">{String(index + 1).padStart(2, '0')}</span>
         <div className="course-module-copy"><strong>{module.title}</strong>{module.description && <p>{module.description}</p>}<span>{module.lessons?.length ?? 0} {(module.lessons?.length ?? 0) === 1 ? 'chapitre' : 'chapitres'}</span></div>
-        <button type="button" className="btn btn-ghost btn-sm course-module-select" aria-pressed={module.id === moduleId} onClick={() => { setModuleId(module.id); document.getElementById(`lesson-form-${cours.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }}>{module.id === moduleId ? 'Sélectionné' : 'Ajouter un chapitre'}</button>
+        <div className="course-module-actions">
+          <button type="button" className="btn btn-ghost btn-sm course-module-select" aria-pressed={module.id === moduleId} onClick={() => { setModuleId(module.id); document.getElementById(`lesson-form-${cours.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }}>{module.id === moduleId ? 'Sélectionné' : 'Ajouter un chapitre'}</button>
+          <button type="button" className="btn btn-ghost btn-sm course-module-delete" disabled={chargement || Boolean(moduleSuppression)} onClick={() => supprimerModule(module)} aria-label={`Supprimer le module ${module.title}`}>{moduleSuppression === module.id ? 'Suppression…' : 'Supprimer'}</button>
+        </div>
       </li>)}</ol> : <div className="course-module-empty"><span aria-hidden="true">＋</span><div><strong>Votre programme commence ici</strong><p className="muted">Créez le premier module pour structurer cette formation.</p></div></div>}
-      <p className="course-module-delete-note">La suppression d’un module n’est pas encore disponible. Les modules déjà créés sont conservés dans le cours.</p>
       <div className="course-editor-forms-grid">
         <form onSubmit={ajouterModule} className="course-content-form course-module-form">
           <span className="section-kicker">ÉTAPE 01</span><h5>Ajouter un module</h5>

@@ -8,6 +8,7 @@ import type { StartLiveInput } from './live.schema.js'
 
 export interface LiveActor {
   userId: string
+  name: string
   email: string
   role: UserRole
 }
@@ -29,11 +30,25 @@ export class LiveService {
     if (course.createdBy !== actorId) {
       throw new ForbiddenError('Seul le professeur du cours peut démarrer un live.')
     }
+    const scheduledAt = input.scheduled_at ? new Date(input.scheduled_at) : null
     if (await this.lives.findCurrentByCourse(course.id)) {
       throw new BadRequestError('Un live est déjà en cours pour ce cours.')
     }
 
     const sessionId = randomUUID()
+    if (scheduledAt) {
+      const live = await this.lives.createSession({
+        id: sessionId,
+        courseId: course.id,
+        teacherId: actorId,
+        accessMode: input.access_mode,
+        roomUrl: null,
+        scheduledAt,
+        status: 'scheduled',
+      })
+      return this.sessionSummary(live)
+    }
+
     const roomUrl = await this.provider.createRoom(sessionId)
     try {
       const live = await this.lives.createSession({
@@ -42,6 +57,8 @@ export class LiveService {
         teacherId: actorId,
         accessMode: input.access_mode,
         roomUrl,
+        scheduledAt: null,
+        status: 'live',
       })
       return this.sessionSummary(live)
     } catch (error) {
@@ -56,17 +73,44 @@ export class LiveService {
 
   async getCurrentForCourse(courseId: string) {
     const live = await this.lives.findCurrentByCourse(courseId)
+      ?? await this.lives.findUpcomingByCourse(courseId)
     return live ? this.sessionSummary(live) : null
+  }
+
+  async listUpcoming() {
+    return (await this.lives.listUpcoming()).map((live) => this.sessionSummary(live))
   }
 
   async get(sessionId: string) {
     return this.sessionSummary(await this.requireSession(sessionId))
   }
 
+  async activateScheduled(sessionId: string, actorId: string) {
+    const live = await this.requireSession(sessionId)
+    this.assertTeacherOwner(live, actorId)
+    if (live.status !== 'scheduled') throw new BadRequestError('Ce direct n’est pas programmé ou a déjà commencé.')
+    if (await this.lives.findCurrentByCourse(live.courseId)) {
+      throw new BadRequestError('Un live est déjà en cours pour ce cours.')
+    }
+
+    const roomUrl = await this.provider.createRoom(live.id)
+    try {
+      await this.lives.updateSession(live, { status: 'live', roomUrl })
+      return this.sessionSummary(live)
+    } catch (error) {
+      try {
+        await this.provider.deleteRoom(roomUrl, live.id)
+      } catch (cleanupError) {
+        this.logger.error({ error: cleanupError, liveSessionId: live.id }, 'Impossible de nettoyer une salle LiveKit orpheline.')
+      }
+      throw error
+    }
+  }
+
   async join(sessionId: string, actor: LiveActor) {
     const live = await this.requireActiveSession(sessionId)
     if (actor.role === 'teacher' && live.teacherId === actor.userId) {
-      return this.allowed(live, actor.userId, 'Professeur')
+      return this.allowed(live, actor.userId, actor.name)
     }
     if (actor.role !== 'learner') {
       throw new ForbiddenError('Seul le professeur du cours ou un apprenant autorisé peut rejoindre ce live.')
@@ -82,7 +126,7 @@ export class LiveService {
         return { status: request.status === 'rejected' ? 'rejected' : 'waiting' as const }
       }
     }
-    return this.allowed(live, actor.userId, actor.email)
+    return this.allowed(live, actor.userId, actor.name)
   }
 
   async joinPublic(sessionId: string, displayName: string) {
@@ -112,6 +156,23 @@ export class LiveService {
     return this.allowed(live, `guest-${request.id}`, request.guestName ?? 'Invité')
   }
 
+  async cancelLearnerRequest(sessionId: string, learnerId: string) {
+    const live = await this.requireActiveSession(sessionId)
+    if (live.accessMode !== 'waiting_room') throw new ForbiddenError('Ce live n’utilise pas de salle d’attente.')
+    const request = await this.lives.findLearnerRequest(sessionId, learnerId)
+    if (request) await this.lives.deleteRequest(request)
+    return { status: 'cancelled' as const }
+  }
+
+  async cancelPublicRequest(sessionId: string, requestId: string) {
+    const request = await this.lives.findGuestRequest(sessionId, requestId)
+    if (!request) throw new NotFoundError('Demande d’accès introuvable ou déjà annulée.')
+    const live = await this.requireActiveSession(sessionId)
+    if (live.accessMode !== 'waiting_room') throw new ForbiddenError('Ce live n’utilise pas de salle d’attente.')
+    await this.lives.deleteRequest(request)
+    return { status: 'cancelled' as const }
+  }
+
   async listRequests(sessionId: string, actorId: string) {
     const live = await this.requireSession(sessionId)
     this.assertTeacherOwner(live, actorId)
@@ -130,8 +191,8 @@ export class LiveService {
   async end(sessionId: string, actorId: string) {
     const live = await this.requireSession(sessionId)
     this.assertTeacherOwner(live, actorId)
-    if (live.status !== 'live') throw new BadRequestError('Ce live est déjà terminé.')
-    await this.provider.deleteRoom(live.roomUrl, live.id)
+    if (live.status === 'ended') throw new BadRequestError('Ce live est déjà terminé.')
+    if (live.status === 'live' && live.roomUrl) await this.provider.deleteRoom(live.roomUrl, live.id)
     await this.lives.updateSession(live, { status: 'ended', endedAt: new Date() })
     return { status: 'ended' as const }
   }
@@ -152,6 +213,7 @@ export class LiveService {
 
   private async requireActiveSession(sessionId: string) {
     const live = await this.requireSession(sessionId)
+    if (live.status === 'scheduled') throw new BadRequestError('Ce direct est programmé mais n’a pas encore commencé.')
     if (live.status !== 'live') throw new NotFoundError('Ce live est terminé ou introuvable.')
     return live
   }
@@ -161,6 +223,13 @@ export class LiveService {
   }
 
   private sessionSummary(live: LiveSession) {
-    return { id: live.id, course_id: live.courseId, access_mode: live.accessMode, status: live.status }
+    return {
+      id: live.id,
+      course_id: live.courseId,
+      teacher_id: live.teacherId,
+      access_mode: live.accessMode,
+      status: live.status,
+      scheduled_at: live.scheduledAt,
+    }
   }
 }

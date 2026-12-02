@@ -19,20 +19,22 @@ export function memoriserCoursConsulte(id) {
 }
 
 export function adapterCours(cours) {
-  const titre = cours.title || 'Cours sans titre'
-  const id = cours.id
+  const source = cours && typeof cours === 'object' ? cours : {}
+  const titre = typeof source.title === 'string' && source.title.trim() ? source.title : 'Cours sans titre'
+  const id = source.id ?? ''
   const couleur = [...String(id)].reduce((total, lettre) => total + lettre.charCodeAt(0), 0)
-  const modules = cours.modules ?? []
+  const modules = Array.isArray(source.modules) ? source.modules : []
   const nombreLecons = modules.reduce(
-    (total, module) => total + (module.lessons?.length ?? 0),
+    (total, module) => total + (Array.isArray(module?.lessons) ? module.lessons.length : 0),
     0,
   )
+  const formateur = source.teacher && typeof source.teacher === 'object' ? source.teacher.name : null
 
   return {
-    ...cours,
+    ...source,
     titre,
-    categorie: cours.category || 'Général',
-    formateur: cours.teacher?.name || 'Équipe NetSchool',
+    categorie: source.category || 'Général',
+    formateur: formateur || 'Équipe NetSchool',
     lettre: titre.charAt(0).toUpperCase(),
     k: COULEURS_COURS[couleur % COULEURS_COURS.length],
     modules,

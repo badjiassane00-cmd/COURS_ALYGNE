@@ -7,7 +7,54 @@ import { annulerDemandeAccesLivePublic, annulerMaDemandeAccesLive, demanderAcces
 
 const LIVE_TOPIC = 'netschool-live-interactions'
 
-function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageHand, onStageReaction }) {
+// LiveKit's built-in Chat and ControlBar currently render English labels without
+// exposing a locale prop. Keep the native controls and localize their DOM text,
+// accessible names and tooltips within this room only.
+const LIVEKIT_FRENCH_LABELS = new Map([
+  ['share screen', 'Partager l’écran'], ['stop screen share', 'Arrêter le partage d’écran'],
+  ['settings', 'Paramètres'], ['microphone', 'Micro'], ['camera', 'Caméra'],
+  ['send', 'Envoyer'], ['enter a message', 'Écrire un message…'],
+  ['full screen', 'Plein écran'], ['messages', 'Messages'],
+  ['chat', 'Messages'], ['leave', 'Quitter la salle'],
+  ['raise hand', 'Lever la main'], ['lower hand', 'Baisser la main'],
+  ['leave room', 'Quitter la salle'], ['end live', 'Terminer le direct'],
+  ['online', 'En ligne'], ['participants', 'Participants'], ['question qcm', 'Poser une question QCM'],
+  ['audio device', 'Périphérique audio'], ['video device', 'Périphérique vidéo'],
+  ['audio enabled', 'Micro activé'], ['audio disabled', 'Micro désactivé'],
+  ['video enabled', 'Caméra activée'], ['video disabled', 'Caméra désactivée'],
+  ['audio inputs', 'Entrées audio'], ['video inputs', 'Entrées vidéo'],
+  ['audio', 'Audio'], ['video', 'Vidéo'],
+  ['select a device', 'Sélectionner un périphérique'], ['default', 'Par défaut'],
+  ['cancel', 'Annuler'], ['close', 'Fermer'], ['mute microphone', 'Désactiver le micro'],
+  ['unmute microphone', 'Activer le micro'], ['turn off camera', 'Désactiver la caméra'],
+  ['turn on camera', 'Activer la caméra'], ['start screen share', 'Partager l’écran'],
+  ['stop sharing', 'Arrêter le partage'],
+])
+
+function localizeLiveKitRoom(root) {
+  if (!root) return
+  const translate = (value) => {
+    const key = value.trim().replace(/[.…]+$/, '').toLowerCase()
+    const translated = LIVEKIT_FRENCH_LABELS.get(key)
+    return translated ? `${value.match(/^\s*/)?.[0] || ''}${translated}${value.match(/\s*$/)?.[0] || ''}` : value
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let node
+  while ((node = walker.nextNode())) {
+    const translated = translate(node.nodeValue || '')
+    if (translated !== node.nodeValue) node.nodeValue = translated
+  }
+  root.querySelectorAll('[aria-label], [title], [placeholder]').forEach((element) => {
+    for (const attribute of ['aria-label', 'title', 'placeholder']) {
+      const value = element.getAttribute(attribute)
+      if (!value) continue
+      const translated = translate(value)
+      if (translated !== value) element.setAttribute(attribute, translated)
+    }
+  })
+}
+
+function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onError, onStageHand, onStageReaction }) {
   const room = useRoomContext()
   const [raisedHands, setRaisedHands] = useState({})
   const [reactions, setReactions] = useState([])
@@ -18,6 +65,8 @@ function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageH
   const [question, setQuestion] = useState('')
   const [choices, setChoices] = useState(['', '', '', ''])
   const [handRaised, setHandRaised] = useState(false)
+  const [screenShareRequests, setScreenShareRequests] = useState([])
+  const [shareRequestStatus, setShareRequestStatus] = useState('idle')
   const identity = room.localParticipant.identity
   const displayName = profile?.name || room.localParticipant.name || 'Participant'
 
@@ -44,7 +93,15 @@ function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageH
         // LiveKit renvoie parfois à l'émetteur son propre paquet. L'état local
         // est déjà mis à jour lors du clic : ne pas afficher la réaction deux fois.
         if (senderId === identity) return
-        if (packet.type === 'hand') {
+        if (packet.type === 'screen-share-request' && teacher) {
+          setScreenShareRequests((current) => current.some((request) => request.identity === senderId)
+            ? current
+            : [...current, { identity: senderId, name: senderName }])
+        } else if (packet.type === 'screen-share-cancel' && teacher) {
+          setScreenShareRequests((current) => current.filter((request) => request.identity !== senderId))
+        } else if (packet.type === 'screen-share-decision' && packet.identity === identity) {
+          setShareRequestStatus(packet.accepted ? 'accepted' : 'rejected')
+        } else if (packet.type === 'hand') {
           onStageHand(senderId, senderName, packet.active)
           setRaisedHands((current) => {
             const next = { ...current }
@@ -135,6 +192,38 @@ function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageH
     setMyVote(null)
   }
 
+  async function demanderPartageEcran() {
+    setShareRequestStatus('pending')
+    // Diffuser la demande dans la salle évite de la perdre si l’identité
+    // LiveKit du formateur diffère de son identifiant applicatif.
+    await publish({ type: 'screen-share-request', identity, name: displayName })
+  }
+
+  async function annulerDemandePartageEcran() {
+    await publish({ type: 'screen-share-cancel', identity, name: displayName })
+    setShareRequestStatus('idle')
+  }
+
+  async function repondreDemandePartage(request, accepted) {
+    setScreenShareRequests((current) => current.filter((item) => item.identity !== request.identity))
+    await publish({ type: 'screen-share-decision', identity: request.identity, accepted }, [request.identity])
+  }
+
+  async function activerPartageApprenant() {
+    try {
+      // Le navigateur exige un clic direct de l’utilisateur pour ouvrir le
+      // sélecteur de fenêtre/écran : l’acceptation du professeur ne peut pas
+      // déclencher ce dialogue à sa place.
+      await room.localParticipant.setScreenShareEnabled(true)
+      setShareRequestStatus('sharing')
+    } catch (error) {
+      setShareRequestStatus('accepted')
+      onError(error.name === 'NotAllowedError'
+        ? 'Le partage d’écran a été refusé dans le navigateur.'
+        : `Impossible de démarrer le partage d’écran : ${error.message}`)
+    }
+  }
+
   const initials = displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
   const voteCounts = poll?.choices.map((_, index) => Object.values(votes).filter((vote) => vote.choice === index).length) || []
 
@@ -145,12 +234,26 @@ function LiveInteractions({ profile, teacher, teacherIdentity, onError, onStageH
         <span className="live-profile-copy"><strong>{displayName}</strong><small>{teacher ? 'Formateur' : 'Participant'}</small></span>
         <span className="live-participant-count">{room.numParticipants} en ligne</span>
       </div>
-      <div className="live-reaction-toolbar" aria-label="Réactions">
+      <div className="live-reaction-toolbar" aria-label="Participation">
         <button type="button" className={`live-hand-button${handRaised ? ' is-raised' : ''}`} aria-pressed={handRaised} onClick={toggleHand}>{handRaised ? '✋ Baisser la main' : '✋ Lever la main'}</button>
-        <span className="live-quick-reactions">
-          {[['👏', 'Applaudir'], ['❤️', 'Envoyer un cœur'], ['✨', 'Envoyer un bravo']].map(([emoji, label]) => <button type="button" key={emoji} aria-label={label} title={label} onClick={() => envoyerReaction(emoji)}>{emoji}</button>)}
-        </span>
+        {!teacher && shareRequestStatus === 'idle' && <button type="button" className="live-share-request-button" onClick={demanderPartageEcran}>▣ Demander le partage</button>}
       </div>
+      {!teacher && <div className="live-screen-share-request" aria-live="polite">
+        {shareRequestStatus === 'pending' && <div className="live-request-pending"><p className="live-share-request-status">Demande envoyée · En attente de l’accord du formateur</p><button type="button" className="btn btn-ghost btn-sm" onClick={annulerDemandePartageEcran}>Annuler</button></div>}
+        {shareRequestStatus === 'rejected' && <div><p className="live-share-request-status">Le formateur a refusé votre demande.</p><button type="button" className="btn btn-ghost btn-block" onClick={demanderPartageEcran}>Faire une nouvelle demande</button></div>}
+        {shareRequestStatus === 'accepted' && <div><p className="live-share-request-status">Demande acceptée. Choisissez quand partager votre écran.</p><button type="button" className="btn btn-sun btn-block" onClick={activerPartageApprenant}>Partager mon écran</button></div>}
+        {shareRequestStatus === 'sharing' && <p className="live-share-request-status">Votre écran est partagé.</p>}
+      </div>}
+      {teacher && screenShareRequests.length > 0 && <div className="live-share-requests" aria-label="Demandes de partage d’écran">
+        <strong>Demandes de partage d’écran</strong>
+        {screenShareRequests.map((request) => <div className="live-share-request" key={request.identity}>
+          <span>{request.name} souhaite partager son écran.</span>
+          <div><button type="button" className="btn btn-sun btn-sm" onClick={() => repondreDemandePartage(request, true)}>Accepter</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => repondreDemandePartage(request, false)}>Refuser</button></div>
+        </div>)}
+      </div>}
+      {reactionDock && createPortal(<div className="live-quick-reactions" role="group" aria-label="Envoyer une réaction">
+        {[['💖', 'Envoyer un cœur'], ['👍', 'Pouce levé'], ['🎉', 'Célébrer'], ['👏', 'Applaudir'], ['😂', 'Rire'], ['😮', 'Surpris'], ['😢', 'Triste'], ['🤔', 'Réfléchir'], ['👎', 'Pouce baissé']].map(([emoji, label]) => <button type="button" key={emoji} aria-label={label} title={label} onClick={() => envoyerReaction(emoji)}>{emoji}</button>)}
+      </div>, reactionDock)}
       {Object.keys(raisedHands).length > 0 && <div className="live-raised-hands" role="status"><strong>✋ Mains levées</strong><span>{Object.values(raisedHands).join(' · ')}</span></div>}
       {reactions.length > 0 && <div className="live-reaction-feed" aria-live="polite">{reactions.slice(-3).map((reaction) => <span className="live-reaction-toast" key={reaction.id}><b>{reaction.emoji}</b> {reaction.name}</span>)}</div>}
       <div className="live-poll-area">
@@ -226,7 +329,7 @@ function LivePrejoin({ onJoin, onCancel }) {
       <div className="live-prejoin-preview">{video && stream?.getVideoTracks().length ? <video ref={previewRef} autoPlay muted playsInline /> : <div className="live-prejoin-camera-off"><span aria-hidden="true">▣</span><strong>Caméra désactivée</strong><small>Vous pourrez l’activer pendant le direct.</small></div>}</div>
       <div className="live-prejoin-devices">
         <label><input type="checkbox" checked={video} onChange={(event) => setVideo(event.target.checked)} /><span><strong>Caméra</strong><small>{video ? 'Activée' : 'Désactivée'}</small></span></label>
-        <label><input type="checkbox" checked={audio} onChange={(event) => setAudio(event.target.checked)} /><span><strong>Microphone</strong><small>{audio ? 'Activé' : 'Désactivé'}</small></span></label>
+        <label><input type="checkbox" checked={audio} onChange={(event) => setAudio(event.target.checked)} /><span><strong>Micro</strong><small>{audio ? 'Activé' : 'Désactivé'}</small></span></label>
       </div>
       {deviceError && <p className="chip coral live-prejoin-error" role="alert">{deviceError}</p>}
       <div className="live-prejoin-actions"><button type="button" className="btn btn-ghost" onClick={onCancel}>Annuler et quitter</button><button type="button" className="btn btn-sun" onClick={join}>Rejoindre le live</button></div>
@@ -239,6 +342,7 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
   const [stageHands, setStageHands] = useState({})
   const [stageReactions, setStageReactions] = useState([])
   const roomLayoutRef = useRef(null)
+  const [reactionDock, setReactionDock] = useState(null)
   const onStageHand = useCallback((identity, name, active) => {
     setStageHands((current) => {
       const next = { ...current }
@@ -257,6 +361,15 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
   ], { onlySubscribed: false })
   const screenShareTrack = tracks.find((track) => track.source === Track.Source.ScreenShare)
   const cameraTracks = tracks.filter((track) => track.source === Track.Source.Camera)
+
+  useEffect(() => {
+    const root = roomLayoutRef.current
+    if (!root) return undefined
+    localizeLiveKitRoom(root)
+    const observer = new MutationObserver(() => localizeLiveKitRoom(root))
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label', 'title', 'placeholder'] })
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     if (!screenShareTrack) {
@@ -306,12 +419,12 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
     }
   }
 
-  return <LayoutContextProvider><div ref={roomLayoutRef} className={`livekit-room-layout${shareExpanded ? ' is-share-expanded' : ''}`}>
+  return <LayoutContextProvider><div ref={roomLayoutRef} lang="fr" className={`livekit-room-layout${shareExpanded ? ' is-share-expanded' : ''}`}>
     <header className="livekit-header">
-      <strong><span aria-hidden="true">🔴</span> Live NetSchool</strong>
+      <strong className="livekit-live-status"><span aria-hidden="true">●</span> <span>En direct</span></strong>
       <div className="row livekit-header-actions">
         <Link className="btn btn-ghost" to={live?.course_id ? `/cours/${live.course_id}` : '/cours'}>Quitter la salle</Link>
-        {teacher && <button className="btn btn-coral" onClick={onEnd}>Terminer le live</button>}
+        {teacher && <button className="btn btn-coral" onClick={onEnd}>Terminer le direct</button>}
       </div>
     </header>
     <div className={`livekit-meeting-content${shareExpanded ? ' is-share-expanded' : ''}`}>
@@ -340,12 +453,13 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
         </div>
         <ControlBar
           variation="verbose"
-          controls={{ microphone: true, camera: true, screenShare: true, chat: false, leave: false, settings: true }}
+          controls={{ microphone: true, camera: true, screenShare: teacher, chat: false, leave: false, settings: true }}
           onDeviceError={({ error }) => onError(`Impossible d’activer ce périphérique : ${error.message}`)}
         />
+        <div ref={setReactionDock} className="live-meet-reaction-dock" aria-label="Réactions rapides" />
       </section>
       <aside className="livekit-sidebar" aria-label="Chat et interactions du direct">
-        <LiveInteractions profile={profile} teacher={teacher} teacherIdentity={live?.teacher_id} onError={onError} onStageHand={onStageHand} onStageReaction={onStageReaction} />
+        <LiveInteractions profile={profile} teacher={teacher} teacherIdentity={live?.teacher_id} reactionDock={reactionDock} onError={onError} onStageHand={onStageHand} onStageReaction={onStageReaction} />
       </aside>
     </div>
     <RoomAudioRenderer />

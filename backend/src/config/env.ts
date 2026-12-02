@@ -65,13 +65,14 @@ const envSchema = z.object({
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
   LOGIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
-  MAIL_DRIVER: z.enum(['log', 'smtp']).default('log'),
+  MAIL_DRIVER: z.enum(['log', 'smtp', 'brevo']).default('log'),
   MAIL_FROM: z.string().default('Cours-Alygne <no-reply@cours-alygne.test>'),
   MAIL_HOST: z.string().default('127.0.0.1'),
   MAIL_PORT: z.coerce.number().int().positive().default(1025),
   MAIL_SECURE: booleanString,
   MAIL_USER: optionalString,
   MAIL_PASSWORD: optionalString,
+  BREVO_API_KEY: optionalString,
   AUTH_EXPOSE_DEBUG_TOKENS: booleanString,
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(600),
@@ -102,7 +103,13 @@ export function assertSafeProductionConfiguration(): void {
   if (env.AUTH_EXPOSE_DEBUG_TOKENS) {
     throw new Error('AUTH_EXPOSE_DEBUG_TOKENS doit être false en production.')
   }
-  if (env.MAIL_DRIVER !== 'smtp') {
-    throw new Error('MAIL_DRIVER=smtp est obligatoire en production.')
+  if (env.MAIL_DRIVER === 'smtp' && (!env.MAIL_HOST || !env.MAIL_USER || !env.MAIL_PASSWORD)) {
+    throw new Error('La configuration SMTP est incomplète en production.')
+  }
+  if (env.MAIL_DRIVER === 'brevo' && !env.BREVO_API_KEY) {
+    throw new Error('BREVO_API_KEY est obligatoire avec MAIL_DRIVER=brevo en production.')
+  }
+  if (env.MAIL_DRIVER === 'log') {
+    throw new Error('Un fournisseur email réel est obligatoire en production (smtp ou brevo).')
   }
 }

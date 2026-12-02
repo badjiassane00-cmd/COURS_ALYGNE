@@ -8,19 +8,25 @@ export interface CreateLiveSessionRecord {
   courseId: string
   teacherId: string
   accessMode: LiveSession['accessMode']
-  roomUrl: string
+  roomUrl: string | null
+  scheduledAt: Date | null
+  status: LiveSession['status']
 }
 
 export interface ILiveRepository {
   findCourse(courseId: string): Promise<Course | null>
   findCurrentByCourse(courseId: string): Promise<LiveSession | null>
+  findUpcomingByCourse(courseId: string): Promise<LiveSession | null>
+  listUpcoming(): Promise<LiveSession[]>
   findSession(sessionId: string): Promise<LiveSession | null>
   createSession(data: CreateLiveSessionRecord): Promise<LiveSession>
-  updateSession(session: LiveSession, data: Pick<LiveSession, 'status' | 'endedAt'>): Promise<void>
+  updateSession(session: LiveSession, data: Partial<Pick<LiveSession, 'status' | 'endedAt' | 'roomUrl'>>): Promise<void>
   hasEnrollment(courseId: string, learnerId: string): Promise<boolean>
   findOrCreateLearnerRequest(sessionId: string, learnerId: string): Promise<LiveAccessRequest>
   createGuestRequest(sessionId: string, displayName: string): Promise<LiveAccessRequest>
   findGuestRequest(sessionId: string, requestId: string): Promise<LiveAccessRequest | null>
+  findLearnerRequest(sessionId: string, learnerId: string): Promise<LiveAccessRequest | null>
+  deleteRequest(request: LiveAccessRequest): Promise<void>
   listRequests(sessionId: string): Promise<LiveAccessRequest[]>
   findRequest(sessionId: string, requestId: string): Promise<LiveAccessRequest | null>
   updateRequest(request: LiveAccessRequest, status: LiveAccessRequest['status']): Promise<void>
@@ -35,15 +41,33 @@ export class LiveRepository implements ILiveRepository {
     return LiveSession.findOne({ where: { courseId, status: 'live' }, order: [['createdAt', 'DESC']] })
   }
 
+  findUpcomingByCourse(courseId: string): Promise<LiveSession | null> {
+    return LiveSession.findOne({
+      where: { courseId, status: 'scheduled' },
+      order: [['scheduledAt', 'ASC']],
+    })
+  }
+
+  listUpcoming(): Promise<LiveSession[]> {
+    return LiveSession.findAll({
+      where: { status: 'scheduled' },
+      order: [['scheduledAt', 'ASC']],
+      limit: 100,
+    })
+  }
+
   findSession(sessionId: string): Promise<LiveSession | null> {
     return LiveSession.findByPk(sessionId)
   }
 
   createSession(data: CreateLiveSessionRecord): Promise<LiveSession> {
-    return LiveSession.create({ ...data, status: 'live' })
+    return LiveSession.create(data)
   }
 
-  async updateSession(session: LiveSession, data: Pick<LiveSession, 'status' | 'endedAt'>): Promise<void> {
+  async updateSession(
+    session: LiveSession,
+    data: Partial<Pick<LiveSession, 'status' | 'endedAt' | 'roomUrl'>>,
+  ): Promise<void> {
     await session.update(data)
   }
 
@@ -70,6 +94,14 @@ export class LiveRepository implements ILiveRepository {
 
   findGuestRequest(sessionId: string, requestId: string): Promise<LiveAccessRequest | null> {
     return LiveAccessRequest.findOne({ where: { id: requestId, sessionId, learnerId: null } })
+  }
+
+  findLearnerRequest(sessionId: string, learnerId: string): Promise<LiveAccessRequest | null> {
+    return LiveAccessRequest.findOne({ where: { sessionId, learnerId } })
+  }
+
+  async deleteRequest(request: LiveAccessRequest): Promise<void> {
+    await request.destroy()
   }
 
   listRequests(sessionId: string): Promise<LiveAccessRequest[]> {

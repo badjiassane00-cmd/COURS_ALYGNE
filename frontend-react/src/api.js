@@ -4,7 +4,8 @@ let renouvellementEnCours = null
 async function lireReponse(reponse, messageErreur) {
   const json = await reponse.json().catch(() => ({}))
   if (!reponse.ok || !json.success) {
-    const message = json.error?.message || messageErreur
+    const payloadErreur = json.error ?? json
+    const message = payloadErreur?.message || messageErreur
     const requestId = json.request_id
     const error = new Error(
       reponse.status >= 500
@@ -12,7 +13,8 @@ async function lireReponse(reponse, messageErreur) {
         : message,
     )
     error.status = reponse.status
-    error.code = json.error?.code
+    error.code = payloadErreur?.code
+    error.details = payloadErreur?.details ?? payloadErreur?.issues ?? payloadErreur?.errors
     error.requestId = requestId
     throw error
   }
@@ -84,8 +86,8 @@ export async function inscrire(name, email, password, passwordConfirmation) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' }, 
     body: JSON.stringify({
-      name,
-      email,
+      name: name.trim().replace(/\s+/g, ' '),
+      email: email.trim().toLowerCase(),
       password,
       password_confirmation: passwordConfirmation,
     }),
@@ -186,6 +188,9 @@ export async function creerModuleCours(courseId, input) {
   return (await requeteAuthentifiee(`/api/courses/${courseId}/modules`, {
     method: 'POST', body: JSON.stringify(input),
   })).data
+}
+export async function supprimerModuleCours(moduleId) {
+  return (await requeteAuthentifiee(`/api/courses/modules/${moduleId}`, { method: 'DELETE' })).data
 }
 export async function creerLeconModule(moduleId, input) {
   return (await requeteAuthentifiee(`/api/courses/modules/${moduleId}/lessons`, {

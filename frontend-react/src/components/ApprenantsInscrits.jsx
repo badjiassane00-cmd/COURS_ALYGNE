@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { obtenirApprenantsCours } from '../api.js'
+import usePagination from '../hooks/usePagination.js'
+import Pagination from './Pagination.jsx'
 
 function dateInscription(date) {
   if (!date) return 'Date inconnue'
@@ -12,6 +14,7 @@ export default function ApprenantsInscrits({ courseId }) {
   const [charge, setCharge] = useState(false)
   const [chargement, setChargement] = useState(false)
   const [erreur, setErreur] = useState('')
+  const pagination = usePagination(apprenants, 5)
 
   async function basculerListe() {
     if (ouvert) {
@@ -46,13 +49,14 @@ export default function ApprenantsInscrits({ courseId }) {
         {!chargement && !erreur && apprenants.length > 0 && <div className="tw enrolled-learners-table">
           <table><caption className="sr-only">Apprenants inscrits au cours</caption>
             <thead><tr><th>Apprenant</th><th>E-mail</th><th>Inscription</th></tr></thead>
-            <tbody>{apprenants.map((inscription) => <tr key={inscription.id}>
+            <tbody>{pagination.items.map((inscription) => <tr key={inscription.id}>
               <td>{inscription.learner?.name || 'Nom indisponible'}</td>
               <td>{inscription.learner?.email || '—'}</td>
               <td>{dateInscription(inscription.enrolled_at)}</td>
             </tr>)}</tbody>
           </table>
         </div>}
+        {!chargement && !erreur && <Pagination {...pagination} onPageChange={pagination.setPage} label="apprenants" />}
       </div>}
     </div>
   )

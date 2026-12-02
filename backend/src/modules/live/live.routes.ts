@@ -32,6 +32,11 @@ liveRouter.post(
 )
 
 liveRouter.get(
+  '/upcoming',
+  asyncHandler(liveController.upcoming),
+)
+
+liveRouter.get(
   '/courses/:courseId/live',
   validateParams(courseParamsSchema),
   asyncHandler(liveController.currentForCourse),
@@ -71,6 +76,21 @@ liveRouter.get(
   asyncHandler(liveController.publicRequestStatus),
 )
 
+liveRouter.delete(
+  '/:sessionId/public-requests/:requestId',
+  validateParams(publicRequestParamsSchema),
+  asyncHandler(liveController.cancelPublicRequest),
+)
+
+liveRouter.delete(
+  '/:sessionId/my-request',
+  authenticate,
+  requireVerifiedEmail,
+  authorize('learner'),
+  validateParams(sessionParamsSchema),
+  asyncHandler(liveController.cancelLearnerRequest),
+)
+
 liveRouter.get(
   '/:sessionId/requests',
   authenticate,
@@ -88,6 +108,15 @@ liveRouter.patch(
   validateParams(publicRequestParamsSchema),
   validateBody(decideLiveRequestSchema),
   asyncHandler(liveController.decideRequest),
+)
+
+liveRouter.post(
+  '/:sessionId/start',
+  authenticate,
+  requireVerifiedEmail,
+  authorize('teacher'),
+  validateParams(sessionParamsSchema),
+  asyncHandler(liveController.activateScheduled),
 )
 
 liveRouter.post(

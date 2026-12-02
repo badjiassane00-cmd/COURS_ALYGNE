@@ -12,6 +12,7 @@ import { createCourseModuleController } from './course-module.controller.js'
 import { CourseModuleService } from './course-module.service.js'
 import {
   courseIdParamsSchema,
+  courseModuleIdParamsSchema,
   createCourseModuleSchema,
 } from './course-module.schema.js'
 import { lessonRouter } from '../lessons/lesson.routes.js'
@@ -32,6 +33,15 @@ courseModulesRouter.post(
   validateParams(courseIdParamsSchema),
   validateBody(createCourseModuleSchema),
   asyncHandler(courseModuleController.create),
+)
+
+courseModulesRouter.delete(
+  '/modules/:moduleId',
+  authenticate,
+  requireVerifiedEmail,
+  authorize('admin', 'teacher'),
+  validateParams(courseModuleIdParamsSchema),
+  asyncHandler(courseModuleController.delete),
 )
 
 

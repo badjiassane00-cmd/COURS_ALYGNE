@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import CarteCours from '../components/CarteCours.jsx'
 import { listerLivesProgrammes, listerTousLesCours } from '../api.js'
 import { adapterCours } from '../data/cours.js'
+import usePagination from '../hooks/usePagination.js'
+import Pagination from '../components/Pagination.jsx'
 
 export default function ListeCours() {
   const [recherche, setRecherche] = useState('')
@@ -11,6 +13,7 @@ export default function ListeCours() {
   const [directsProgrammes, setDirectsProgrammes] = useState([])
   const [erreur, setErreur] = useState('')
   const [chargement, setChargement] = useState(true)
+  const rechercheActive = recherche.trim().length >= 3
 
   useEffect(() => {
     listerTousLesCours()
@@ -28,8 +31,9 @@ export default function ListeCours() {
   const liste = cours.filter(
     (c) =>
       (categorieChoisie === 'Tous' || c.categorie === categorieChoisie) &&
-      `${c.titre} ${c.formateur}`.toLowerCase().includes(recherche.toLowerCase()),
+      (!rechercheActive || `${c.titre} ${c.formateur}`.toLowerCase().includes(recherche.trim().toLowerCase())),
   )
+  const pagination = usePagination(liste, 9)
   const prochainsDirects = directsProgrammes
     .map((direct) => ({ direct, cours: cours.find((course) => course.id === direct.course_id) }))
     .filter((item) => item.cours)
@@ -61,11 +65,12 @@ export default function ListeCours() {
           </article>)}</div>
         </section>}
         <div className="filters">
-          <input type="search" placeholder="Rechercher un cours ou un formateur" aria-label="Rechercher" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+          <input type="search" placeholder="Rechercher un cours ou un formateur" aria-label="Rechercher" value={recherche} onChange={(e) => { setRecherche(e.target.value); pagination.setPage(1) }} />
         </div>
+        {recherche.trim().length > 0 && recherche.trim().length < 3 && <p className="search-hint" role="status">Saisissez encore {3 - recherche.trim().length} caractère{3 - recherche.trim().length > 1 ? 's' : ''} pour lancer la recherche.</p>}
         <div className="pills">
           {categories.map((c) => (
-            <button key={c} type="button" className={c === categorieChoisie ? 'on' : ''} aria-pressed={c === categorieChoisie} onClick={() => setCategorieChoisie(c)}>{c}</button>
+            <button key={c} type="button" className={c === categorieChoisie ? 'on' : ''} aria-pressed={c === categorieChoisie} onClick={() => { setCategorieChoisie(c); pagination.setPage(1) }}>{c}</button>
           ))}
         </div>
         {!erreur && cours.length > 0 && <p className="catalogue-count muted sm" aria-live="polite">{liste.length} cours dans le catalogue</p>}
@@ -74,9 +79,9 @@ export default function ListeCours() {
         ) : chargement ? (
           <div className="grid g3 catalogue-skeletons" aria-label="Chargement du catalogue"><div className="course-skeleton" /><div className="course-skeleton" /><div className="course-skeleton" /></div>
         ) : liste.length ? (
-          <div className="grid g3" style={{ paddingBottom: 40 }}>{liste.map((c) => <CarteCours key={c.id} cours={c} />)}</div>
+          <><div className="grid g3" style={{ paddingBottom: 12 }}>{pagination.items.map((c) => <CarteCours key={c.id} cours={c} />)}</div><Pagination {...pagination} onPageChange={pagination.setPage} label="cours" /></>
         ) : (
-          <div className="card empty-state" style={{ marginBottom: 48 }}><span aria-hidden="true">⌕</span><h2>{cours.length ? 'Aucun cours trouvé' : 'Aucune formation publiée pour le moment'}</h2><p className="muted">{cours.length ? 'Essayez un autre titre, formateur ou catégorie.' : 'Les formations publiées apparaîtront ici.'}</p>{(recherche || categorieChoisie !== 'Tous') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRecherche(''); setCategorieChoisie('Tous') }}>Effacer les filtres</button>}</div>
+          <div className="card empty-state" style={{ marginBottom: 48 }}><span aria-hidden="true">⌕</span><h2>{cours.length ? 'Aucun cours trouvé' : 'Aucune formation publiée pour le moment'}</h2><p className="muted">{cours.length ? 'Essayez un autre titre, formateur ou catégorie.' : 'Les formations publiées apparaîtront ici.'}</p>{(recherche || categorieChoisie !== 'Tous') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRecherche(''); setCategorieChoisie('Tous'); pagination.setPage(1) }}>Effacer les filtres</button>}</div>
         )}
       </div>
     </>

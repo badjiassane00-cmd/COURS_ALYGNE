@@ -14,5 +14,10 @@ export function createCourseModuleController(service: ICourseModuleService) {
         201,
       )
     },
+    async delete(request: Request, response: Response) {
+      const { moduleId } = request.validated?.params as { moduleId: string }
+      await service.delete(moduleId, request.auth!.userId, request.auth!.role)
+      return sendSuccess(response, { id: moduleId, deleted: true })
+    },
   }
 }

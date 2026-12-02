@@ -13,6 +13,7 @@ export interface ICourseModuleService {
     actorId: string,
     actorRole: UserRole,
   ): Promise<CourseModule>
+  delete(moduleId: string, actorId: string, actorRole: UserRole): Promise<void>
 }
 
 export class CourseModuleService implements ICourseModuleService {
@@ -37,6 +38,17 @@ export class CourseModuleService implements ICourseModuleService {
       description: input.description ?? null,
       position: input.position ?? (await this.modules.nextPosition(courseId)),
     })
+  }
+
+  async delete(moduleId: string, actorId: string, actorRole: UserRole): Promise<void> {
+    const module = await this.modules.findById(moduleId)
+    if (!module) throw new NotFoundError('Module introuvable.')
+
+    const course = await this.courses.findById(module.courseId)
+    if (!course) throw new NotFoundError('Cours introuvable.')
+    assertCanManageCourse(course, actorId, actorRole)
+
+    await this.modules.delete(module)
   }
 
 }

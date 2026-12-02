@@ -16,6 +16,10 @@ export function createLiveController(service: LiveService) {
       return sendSuccess(response, await service.getCurrentForCourse(courseId))
     },
 
+    async upcoming(_request: Request, response: Response) {
+      return sendSuccess(response, await service.listUpcoming())
+    },
+
     async show(request: Request, response: Response) {
       const { sessionId } = request.validated?.params as { sessionId: string }
       return sendSuccess(response, await service.get(sessionId))
@@ -44,6 +48,16 @@ export function createLiveController(service: LiveService) {
       return sendSuccess(response, await service.getPublicRequestStatus(sessionId, requestId))
     },
 
+    async cancelLearnerRequest(request: Request, response: Response) {
+      const { sessionId } = request.validated?.params as { sessionId: string }
+      return sendSuccess(response, await service.cancelLearnerRequest(sessionId, request.auth!.userId))
+    },
+
+    async cancelPublicRequest(request: Request, response: Response) {
+      const { sessionId, requestId } = request.validated?.params as { sessionId: string; requestId: string }
+      return sendSuccess(response, await service.cancelPublicRequest(sessionId, requestId))
+    },
+
     async listRequests(request: Request, response: Response) {
       const { sessionId } = request.validated?.params as { sessionId: string }
       return sendSuccess(response, await service.listRequests(sessionId, request.auth!.userId))
@@ -58,6 +72,11 @@ export function createLiveController(service: LiveService) {
     async end(request: Request, response: Response) {
       const { sessionId } = request.validated?.params as { sessionId: string }
       return sendSuccess(response, await service.end(sessionId, request.auth!.userId))
+    },
+
+    async activateScheduled(request: Request, response: Response) {
+      const { sessionId } = request.validated?.params as { sessionId: string }
+      return sendSuccess(response, await service.activateScheduled(sessionId, request.auth!.userId))
     },
   }
 }

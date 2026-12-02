@@ -44,16 +44,8 @@ services:
       - key: AUTH_EXPOSE_DEBUG_TOKENS
         value: "false"
       - key: MAIL_DRIVER
-        value: smtp
-      - key: MAIL_HOST
-        value: smtp.gmail.com
-      - key: MAIL_PORT
-        value: "465"
-      - key: MAIL_SECURE
-        value: "true"
-      - key: MAIL_USER
-        value: badjiassane00@gmail.com
-      - key: MAIL_PASSWORD
+        value: brevo
+      - key: BREVO_API_KEY
         sync: false
       - key: MAIL_FROM
         value: Alygne <badjiassane00@gmail.com>

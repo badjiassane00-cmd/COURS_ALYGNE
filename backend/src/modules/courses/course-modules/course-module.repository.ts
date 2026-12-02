@@ -11,6 +11,7 @@ export interface ICourseModuleRepository {
   findById(id: string): Promise<CourseModule | null>
   nextPosition(courseId: string): Promise<number>
   create(data: CreateCourseModuleRecord): Promise<CourseModule>
+  delete(module: CourseModule): Promise<void>
 }
 
 export class CourseModuleRepository implements ICourseModuleRepository {
@@ -25,5 +26,9 @@ export class CourseModuleRepository implements ICourseModuleRepository {
 
   create(data: CreateCourseModuleRecord): Promise<CourseModule> {
     return CourseModule.create(data)
+  }
+
+  async delete(module: CourseModule): Promise<void> {
+    await module.destroy()
   }
 }

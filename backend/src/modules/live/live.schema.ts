@@ -9,6 +9,9 @@ export const publicRequestParamsSchema = z.object({
 
 export const startLiveSchema = z.object({
   access_mode: z.enum(['enrolled', 'public', 'waiting_room']),
+  scheduled_at: z.string().datetime().refine((value) => new Date(value).getTime() > Date.now(), {
+    message: 'La date du direct doit être dans le futur.',
+  }).optional(),
 })
 export const decideLiveRequestSchema = z.object({
   status: z.enum(['accepted', 'rejected']),

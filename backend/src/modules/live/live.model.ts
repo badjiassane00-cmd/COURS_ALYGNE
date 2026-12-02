@@ -9,7 +9,7 @@ import { sequelize } from '../../database/sequelize.js'
 import type { User } from '../users/user.model.js'
 
 export type LiveAccessMode = 'enrolled' | 'public' | 'waiting_room'
-export type LiveSessionStatus = 'live' | 'ended'
+export type LiveSessionStatus = 'scheduled' | 'live' | 'ended'
 export type LiveAccessRequestStatus = 'pending' | 'accepted' | 'rejected'
 
 export class LiveSession extends Model<
@@ -20,8 +20,9 @@ export class LiveSession extends Model<
   declare courseId: string
   declare teacherId: string
   declare accessMode: LiveAccessMode
-  declare roomUrl: string
+  declare roomUrl: string | null
   declare status: LiveSessionStatus
+  declare scheduledAt: CreationOptional<Date | null>
   declare createdAt: CreationOptional<Date>
   declare endedAt: CreationOptional<Date | null>
 }
@@ -36,12 +37,13 @@ LiveSession.init(
       field: 'access_mode',
       allowNull: false,
     },
-    roomUrl: { type: DataTypes.STRING(2048), field: 'room_url', allowNull: false },
+    roomUrl: { type: DataTypes.STRING(2048), field: 'room_url', allowNull: true },
     status: {
-      type: DataTypes.ENUM('live', 'ended'),
+      type: DataTypes.ENUM('scheduled', 'live', 'ended'),
       allowNull: false,
       defaultValue: 'live',
     },
+    scheduledAt: { type: DataTypes.DATE, field: 'scheduled_at', allowNull: true },
     createdAt: {
       type: DataTypes.DATE,
       field: 'created_at',

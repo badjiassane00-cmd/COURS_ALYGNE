@@ -100,6 +100,11 @@ export class InMemoryCourseModuleRepository implements ICourseModuleRepository {
     this.records.push(courseModule)
     return Promise.resolve(courseModule)
   }
+
+  async delete(module: CourseModule): Promise<void> {
+    const index = this.records.findIndex((record) => record.id === module.id)
+    if (index >= 0) this.records.splice(index, 1)
+  }
 }
 
 export class InMemoryLessonRepository implements ILessonRepository {

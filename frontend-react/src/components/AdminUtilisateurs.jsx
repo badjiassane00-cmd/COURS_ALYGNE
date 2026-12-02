@@ -9,6 +9,7 @@ import {
   revoquerSessionsUtilisateur,
 } from '../api.js'
 import ChampMotDePasse from './ChampMotDePasse.jsx'
+import Pagination from './Pagination.jsx'
 
 const FORMULAIRE_INITIAL = {
   name: '',
@@ -32,6 +33,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
   const [page, setPage] = useState(1)
   const [recherche, setRecherche] = useState('')
   const [rechercheAppliquee, setRechercheAppliquee] = useState('')
+  const [erreurRecherche, setErreurRecherche] = useState('')
   const [roleFiltre, setRoleFiltre] = useState('')
   const [actifFiltre, setActifFiltre] = useState('')
   const [verifieFiltre, setVerifieFiltre] = useState('')
@@ -98,6 +100,28 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
       .catch(() => { if (actif) { onTotalChange?.(null); onRoleTotalsChange?.(null) } })
     return () => { actif = false }
   }, [version, onTotalChange, onRoleTotalsChange])
+
+  useEffect(() => {
+    const valeur = recherche.trim()
+    if (!valeur) {
+      setErreurRecherche('')
+      setPage(1)
+      setRechercheAppliquee('')
+      return undefined
+    }
+    if (valeur.length < 3) {
+      setErreurRecherche('La recherche démarre à partir de 3 caractères.')
+      setPage(1)
+      setRechercheAppliquee('')
+      return undefined
+    }
+    setErreurRecherche('')
+    const timer = window.setTimeout(() => {
+      setPage(1)
+      setRechercheAppliquee(valeur)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [recherche])
 
   async function creerCompte(event) {
     event.preventDefault()
@@ -197,8 +221,14 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
 
   function appliquerRecherche(event) {
     event.preventDefault()
+    const valeur = recherche.trim()
+    if (valeur.length > 0 && valeur.length < 3) {
+      setErreurRecherche('Entrez au moins 3 caractères, ou effacez le champ pour afficher tous les comptes.')
+      return
+    }
+    setErreurRecherche('')
     setPage(1)
-    setRechercheAppliquee(recherche.trim())
+    setRechercheAppliquee(valeur)
   }
 
   return (
@@ -231,9 +261,10 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
 
       <div className="card admin-user-tools">
         <form className="admin-user-search" onSubmit={appliquerRecherche}>
-          <input type="search" aria-label="Rechercher un utilisateur" placeholder="Nom ou adresse e-mail" value={recherche} onChange={(event) => setRecherche(event.target.value)} />
+          <input type="search" aria-label="Rechercher un utilisateur" placeholder="Nom ou adresse e-mail (3 caractères minimum)" value={recherche} onChange={(event) => { setRecherche(event.target.value); if (event.target.value.trim().length === 0 || event.target.value.trim().length >= 3) setErreurRecherche('') }} />
           <button className="btn btn-dark" type="submit">Rechercher</button>
         </form>
+        {erreurRecherche && <p className="search-hint" role="status">{erreurRecherche}</p>}
         <div className="admin-user-filters">
           <label>Rôle<select value={roleFiltre} onChange={(event) => { setPage(1); setRoleFiltre(event.target.value) }}><option value="">Tous</option><option value="admin">Administrateur</option><option value="teacher">Formateur</option><option value="learner">Apprenant</option></select></label>
           <label>Compte<select value={actifFiltre} onChange={(event) => { setPage(1); setActifFiltre(event.target.value) }}><option value="">Tous</option><option value="true">Actif</option><option value="false">Désactivé</option></select></label>
@@ -269,9 +300,16 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
         )}
       </div>
 
-      <div className="admin-pagination">
-        <span className="muted sm">Page {pagination.page ?? page} sur {Math.max(1, pagination.total_pages ?? 1)}</span>
-        <div className="row"><button className="btn btn-ghost btn-sm" disabled={chargement || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Précédent</button><button className="btn btn-ghost btn-sm" disabled={chargement || page >= (pagination.total_pages ?? 1)} onClick={() => setPage((current) => current + 1)}>Suivant</button></div>
+      <div aria-busy={chargement}>
+        <Pagination
+          page={page}
+          pageCount={Math.max(1, pagination.total_pages ?? 1)}
+          total={pagination.total ?? 0}
+          start={pagination.total ? (page - 1) * (pagination.per_page ?? 20) + 1 : 0}
+          end={Math.min(page * (pagination.per_page ?? 20), pagination.total ?? 0)}
+          onPageChange={setPage}
+          label="utilisateurs"
+        />
       </div>
       <p className="sm muted admin-self-note">Pour éviter de perdre l’accès à l’administration, les actions sur votre propre rôle, compte et sessions sont désactivées.</p>
       {confirmation && <div className="admin-confirm-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation(null) }}>

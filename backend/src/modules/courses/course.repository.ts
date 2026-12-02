@@ -55,7 +55,23 @@ export class CourseRepository implements ICourseRepository {
   listByTeacher(teacherId: string): Promise<Course[]> {
     return Course.findAll({
       where: { createdBy: teacherId },
-      order: [['createdAt', 'DESC']],
+      include: [
+        {
+          model: CourseModule,
+          as: 'modules',
+          include: [{ model: Lesson, as: 'lessons' }],
+        },
+      ],
+      order: [
+        ['createdAt', 'DESC'],
+        [{ model: CourseModule, as: 'modules' }, 'position', 'ASC'],
+        [
+          { model: CourseModule, as: 'modules' },
+          { model: Lesson, as: 'lessons' },
+          'position',
+          'ASC',
+        ],
+      ],
     })
   }
 

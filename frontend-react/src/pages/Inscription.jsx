@@ -17,18 +17,50 @@ export default function Inscription() {
     e.preventDefault()
     setErreur('')
 
+    const nomNormalise = nom.trim().replace(/\s+/g, ' ')
+    if (nomNormalise.length < 2) {
+      setErreur('Indiquez votre nom complet (au moins 2 caractères).')
+      return
+    }
+
     if (motDePasse !== confirmation) {
       setErreur('Les deux mots de passe ne correspondent pas.')
       return
     }
 
+    if (motDePasse.length < 8 || !/[A-Z]/.test(motDePasse) || !/[a-z]/.test(motDePasse) || !/[0-9]/.test(motDePasse)) {
+      setErreur('Choisissez un mot de passe de 8 caractères minimum avec une majuscule, une minuscule et un chiffre.')
+      return
+    }
+    if (new TextEncoder().encode(motDePasse).length > 72) {
+      setErreur('Le mot de passe ne doit pas dépasser 72 octets. Essayez une phrase plus courte.')
+      return
+    }
+
     setChargement(true)
     try {
-      const session = await inscrire(nom, email, motDePasse, confirmation)
+      const session = await inscrire(nomNormalise, email, motDePasse, confirmation)
       enregistrerSession(session)
       navigate('/apprenant', { replace: true })
     } catch (err) {
-      setErreur(err.message)
+      const details = err.details
+      const champErrors = details?.fieldErrors ?? details?.field_errors
+      const issueMessages = Array.isArray(details)
+        ? details.map((issue) => issue?.message)
+        : Array.isArray(details?.issues)
+          ? details.issues.map((issue) => issue?.message)
+          : []
+      const messagesChamps = champErrors && typeof champErrors === 'object'
+        ? Object.values(champErrors).flat().filter((message) => typeof message === 'string' && message.length > 0)
+        : []
+      const erreurChamp = [...messagesChamps, ...issueMessages].find(Boolean)
+      if (erreurChamp) {
+        setErreur(erreurChamp)
+      } else if (err.code === 'VALIDATION_ERROR') {
+        setErreur('Vérifiez votre nom, votre adresse e-mail et les règles du mot de passe affichées ci-dessous, puis réessayez.')
+      } else {
+        setErreur(err.message || 'La création du compte a échoué. Vérifiez les informations puis réessayez.')
+      }
     } finally {
       setChargement(false)
     }

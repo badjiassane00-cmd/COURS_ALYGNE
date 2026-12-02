@@ -8,7 +8,11 @@ export default function RoutageApp() {
   return (
     <Routes>
       {routes.map(({ path, element, acces, roles, miseEnPage }) => {
-        const contenu = <div key={location.pathname} className="route-transition">{element}</div>
+        // Les transformations de l'animation créent un nouveau contexte CSS et
+        // empêchent les navigations sticky/fixed des tableaux de bord de rester
+        // attachées à la fenêtre.
+        const dashboard = ['/apprenant', '/formateur', '/admin'].includes(location.pathname)
+        const contenu = <div key={location.pathname} className={dashboard ? 'route-transition dashboard-route-transition' : 'route-transition'}>{element}</div>
         const page = miseEnPage === 'public' ? <MiseEnPagePublique>{contenu}</MiseEnPagePublique> : contenu
         return <Route key={path} path={path} element={<Garde acces={acces} roles={roles}>{page}</Garde>} />
       })}

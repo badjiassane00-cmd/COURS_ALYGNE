@@ -29,8 +29,8 @@ export const routes = [
   // { path: '/bonjour', element: <Bonjour />, acces: 'public', miseEnPage: 'nu' },
   // { path: '/dalal-ak-diam', element: <DalalAkDiam />, acces: 'public', miseEnPage: 'nu' },
 
-  { path: '/apprenant', element: <TableauDeBord titre="Espace apprenant" />, acces: 'connecte', roles: ['learner'], miseEnPage: 'public' },
-  { path: '/formateur', element: <TableauDeBord titre="Espace formateur" />, acces: 'connecte', roles: ['teacher'], miseEnPage: 'public' },
-  { path: '/admin', element: <TableauDeBord titre="Administration" />, acces: 'connecte', roles: ['admin'], miseEnPage: 'public' },
+  { path: '/apprenant', element: <BoundaryErreur eyebrow="Espace apprenant" titre="Votre espace n’a pas pu s’afficher" description="Un problème a interrompu l’affichage de votre tableau de bord. Réessayez de charger la page." href="/cours" lien="Explorer les cours"><TableauDeBord titre="Espace apprenant" /></BoundaryErreur>, acces: 'connecte', roles: ['learner'], miseEnPage: 'nu' },
+  { path: '/formateur', element: <BoundaryErreur eyebrow="Espace formateur" titre="Votre espace n’a pas pu s’afficher" description="Un problème a interrompu l’affichage de votre tableau de bord. Réessayez de charger la page." href="/cours" lien="Retour au catalogue"><TableauDeBord titre="Espace formateur" /></BoundaryErreur>, acces: 'connecte', roles: ['teacher'], miseEnPage: 'nu' },
+  { path: '/admin', element: <BoundaryErreur eyebrow="Administration" titre="Le tableau de bord n’a pas pu s’afficher" description="Un problème a interrompu l’affichage de l’administration. Réessayez de charger la page." href="/" lien="Retour à l’accueil"><TableauDeBord titre="Administration" /></BoundaryErreur>, acces: 'connecte', roles: ['admin'], miseEnPage: 'nu' },
   { path: '*', element: <PageIntrouvable />, acces: 'public', miseEnPage: 'public' },
 ]
