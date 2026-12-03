@@ -1,0 +1,20 @@
+name: Garder l’API Render active
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping-api:
+    name: Contrôle de santé de l’API
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Appeler la route de santé Render
+        run: >-
+          curl --fail --silent --show-error
+          --retry 2 --retry-delay 5 --retry-all-errors --max-time 90
+          https://alygne-api-i66y.onrender.com/api/health
