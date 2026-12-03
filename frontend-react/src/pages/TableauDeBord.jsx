@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   creerCours,
   publierCours as publierCoursApi,
@@ -60,6 +60,7 @@ function imageInvalide(event) {
 export default function TableauDeBord({ titre }) {
   const role = roleActuel()
   const navigate = useNavigate()
+  const location = useLocation()
   const [profil, setProfil] = useState(null)
   const [inscriptions, setInscriptions] = useState([])
   const [coursGeres, setCoursGeres] = useState([])
@@ -161,10 +162,11 @@ export default function TableauDeBord({ titre }) {
   }
 
   const navigationEspace = role === 'learner'
-    ? [{ href: '#overview', label: 'Tableau de bord', icon: '⌂' }, { href: '#formations', label: 'Mes cours', icon: '▣' }, { href: '/cours', label: 'Catalogue', icon: '⌕' }]
+    ? [{ href: '#overview', label: 'Accueil', icon: '⌂' }, { href: '#formations', label: 'Mes cours', icon: '▣' }, { href: '/cours', label: 'Catalogue', icon: '⌕' }]
     : role === 'teacher'
-      ? [{ href: '#overview', label: 'Tableau de bord', icon: '⌂' }, { href: '#formations', label: 'Mes formations', icon: '▣' }, { href: '#directs', label: 'Mes directs', icon: '◉' }, { href: '/cours', label: 'Catalogue public', icon: '⌕' }]
-      : [{ href: '#overview', label: 'Vue d’ensemble', icon: '⌂' }, { href: '#utilisateurs', label: 'Utilisateurs', icon: '◎' }, { href: '#formations', label: 'Formations', icon: '▣' }]
+      ? [{ href: '#overview', label: 'Accueil', icon: '⌂' }, { href: '#formations', label: 'Formations', icon: '▣' }, { href: '#directs', label: 'Directs', icon: '◉' }]
+      : [{ href: '#overview', label: 'Accueil', icon: '⌂' }, { href: '#utilisateurs', label: 'Utilisateurs', icon: '◎' }, { href: '#formations', label: 'Formations', icon: '▣' }]
+  navigationEspace.push({ href: '/profil', label: 'Profil', icon: '☺' })
   const nomProfil = typeof profil?.name === 'string' ? profil.name.trim() : ''
   const nomTitre = typeof titre === 'string' ? titre.trim() : ''
   const nomAffiche = nomProfil || nomTitre || 'Mon profil'
@@ -263,9 +265,17 @@ export default function TableauDeBord({ titre }) {
         <Link className="dashboard-brand" to="/"><span>N</span><strong>NetSchool</strong></Link>
         <p className="dashboard-sidebar-label">ESPACE DE TRAVAIL</p>
         <nav className="dashboard-side-nav">
-          {navigationEspace.map((item) => item.href.startsWith('/')
-            ? <Link key={item.href} to={item.href}><i aria-hidden="true">{item.icon}</i>{item.label}</Link>
-            : <a key={item.href} href={item.href}><i aria-hidden="true">{item.icon}</i>{item.label}</a>)}
+          {navigationEspace.map((item) => {
+            const active = item.href === '/profil'
+              ? location.pathname === '/profil'
+              : item.href === '/cours'
+                ? location.pathname === '/cours'
+                : location.hash === item.href || (!location.hash && item.href === '#overview')
+            const contenu = <><i aria-hidden="true">{item.icon}</i><span>{item.label}</span></>
+            return item.href.startsWith('/')
+              ? <Link key={item.href} className={active ? 'is-active' : undefined} to={item.href} aria-current={active ? 'page' : undefined}>{contenu}</Link>
+              : <a key={item.href} className={active ? 'is-active' : undefined} href={item.href} aria-current={active ? 'location' : undefined}>{contenu}</a>
+          })}
         </nav>
         <div className="dashboard-sidebar-bottom">
           <Link className="dashboard-sidebar-profile dashboard-profile-link" to="/profil"><span>{profil?.avatar_url ? <img className="dashboard-avatar-image" src={profil.avatar_url} alt="" /> : initialesProfil}</span><div><strong>{nomAffiche}</strong><small>Modifier mon profil</small></div></Link>
