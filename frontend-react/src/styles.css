@@ -398,7 +398,18 @@ main.livekit-page>.lk-room-container{
   grid-auto-rows:minmax(0,1fr);
 }
 
+/* Live cameras: 3 participants share one row; 4 participants use a 2x2 grid. */
+.livekit-stage-video:not(.is-sharing)[data-camera-count="3"] .lk-grid-layout{
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  grid-template-rows:minmax(0,1fr)!important;
+}
+.livekit-stage-video:not(.is-sharing)[data-camera-count="4"] .lk-grid-layout{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  grid-template-rows:repeat(2,minmax(0,1fr))!important;
+}
+
 @media(max-width:760px){
+  .livekit-stage-video:not(.is-sharing)[data-camera-count="3"] .lk-grid-layout{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:repeat(2,minmax(0,1fr))!important}
   .livekit-room-layout>.livekit-header{min-height:60px;padding:8px 12px}
   .livekit-room-layout>.livekit-meeting-content{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(210px,38%);gap:8px;padding:8px;overflow:auto}
   .livekit-stage{border-radius:15px}

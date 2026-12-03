@@ -383,7 +383,7 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
     </header>
     <div className="livekit-meeting-content">
       <section className="livekit-stage" aria-label="Vidéo de la réunion">
-        <div className="livekit-stage-video">
+        <div className={`livekit-stage-video${screenShareTrack ? ' is-sharing' : ''}`} data-camera-count={cameraPagination.items.length}>
           {screenShareTrack
             ? <div className="live-presentation-layout">
               <div className="live-presentation-main"><VideoTrack trackRef={screenShareTrack} /></div>
