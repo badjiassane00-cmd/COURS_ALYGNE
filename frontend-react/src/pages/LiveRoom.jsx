@@ -73,6 +73,7 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
   const [presenceChallenge, setPresenceChallenge] = useState(null)
   const [presenceParticipants, setPresenceParticipants] = useState({})
   const [presenceRemaining, setPresenceRemaining] = useState(0)
+  const [presenceNoticeHidden, setPresenceNoticeHidden] = useState(false)
   const identity = room.localParticipant.identity
   const displayName = profile?.name || room.localParticipant.name || 'Participant'
 
@@ -132,6 +133,7 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
           setMyVote(null)
         } else if (packet.type === 'presence-start' && !teacher && senderId === teacherIdentity
           && typeof packet.challenge_id === 'string' && Number.isFinite(packet.expires_at)) {
+          setPresenceNoticeHidden(false)
           setPresenceChallenge({
             id: packet.challenge_id,
             durationSeconds: packet.duration_seconds,
@@ -178,6 +180,12 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
     const timer = window.setInterval(updateRemaining, 250)
     return () => window.clearInterval(timer)
   }, [presenceChallenge?.id, presenceChallenge?.active, presenceChallenge?.expiresAt])
+
+  useEffect(() => {
+    if (!presenceChallenge || (presenceChallenge.active && !presenceChallenge.answered)) return undefined
+    const timer = window.setTimeout(() => setPresenceNoticeHidden(true), 2800)
+    return () => window.clearTimeout(timer)
+  }, [presenceChallenge?.id, presenceChallenge?.active, presenceChallenge?.answered, presenceChallenge?.closedByTeacher])
 
   useEffect(() => {
     if (!teacher || !presenceChallenge?.active) return undefined
@@ -285,6 +293,7 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
 
   async function repondrePresence() {
     if (!presenceChallenge?.active || presenceChallenge.answered || Date.now() > presenceChallenge.expiresAt) return
+    setPresenceNoticeHidden(false)
     setPresenceChallenge((current) => current?.id === presenceChallenge.id ? { ...current, answered: true } : current)
     await publish({
       type: 'presence-response',
@@ -387,15 +396,19 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
                 </strong>
               </li>)}</ul>}
           </div>}
-        </> : presenceChallenge && <div className="live-presence-learner" role="status" aria-live="polite">
-          <strong>Le professeur vérifie les présences</strong>
-          {presenceChallenge.answered
-            ? <p>Merci, votre présence a été signalée.</p>
-            : presenceChallenge.active
-              ? <><p>Cliquez avant la fin du compte à rebours : <b>{presenceRemaining} s</b></p><button type="button" className="btn btn-sun btn-block" onClick={repondrePresence}>Je suis là</button></>
-              : <p>{presenceChallenge.closedByTeacher ? 'Le professeur a terminé la vérification.' : 'Le délai est terminé. Vous n’avez pas répondu à temps.'}</p>}
-        </div>}
+        </> : null}
       </section>
+      {!teacher && presenceChallenge && !presenceNoticeHidden && createPortal(
+        <div className="live-presence-overlay" aria-live="assertive">
+          <section className={`live-presence-popup${presenceChallenge.answered ? ' is-confirmed' : ''}`} role="status">
+            {presenceChallenge.answered
+              ? <><span aria-hidden="true">✓</span><strong>Présence signalée, merci !</strong></>
+              : presenceChallenge.active
+                ? <><strong>Le professeur vérifie les présences</strong><p>Cliquez avant la fin du compte à rebours : <b>{presenceRemaining} s</b></p><button type="button" className="btn btn-sun" onClick={repondrePresence}>Je suis là</button></>
+                : <strong>{presenceChallenge.closedByTeacher ? 'Le professeur a terminé la vérification.' : 'Le temps est écoulé.'}</strong>}
+          </section>
+        </div>, document.body,
+      )}
       <div className="live-poll-area">
         {teacher && !poll && !showPollForm && <button type="button" className="live-poll-create" onClick={() => setShowPollForm(true)}>＋ Poser une question QCM</button>}
         {teacher && showPollForm && <form className="live-poll-form" onSubmit={lancerQuestion}>

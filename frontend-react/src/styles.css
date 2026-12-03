@@ -227,6 +227,15 @@ footer.f h4{color:#fff;margin-bottom:12px;font-family:Figtree;font-size:1rem}foo
 .live-presence-results .is-present{color:#24733b}.live-presence-results .is-absent{color:#b24a37}
 .live-presence-learner{display:grid;gap:8px}
 .live-presence-check:has(.live-presence-learner){border-color:#f47a24;background:#fff8ef}
+.live-presence-overlay{position:fixed;inset:0;z-index:1400;display:flex;align-items:flex-start;justify-content:center;padding:clamp(18px,10vh,88px) 16px 16px;background:rgba(5,9,15,.26);backdrop-filter:blur(2px)}
+.live-presence-popup{display:grid;justify-items:center;gap:11px;width:min(460px,100%);padding:22px;border:1px solid #59645e;border-radius:18px;background:#202124;color:#f5f5f5;text-align:center;box-shadow:0 18px 60px rgba(0,0,0,.46)}
+.live-presence-popup>strong{font-size:1.02rem;line-height:1.35}
+.live-presence-popup>p{margin:0;color:#d2d7d3;font-size:.9rem}
+.live-presence-popup>p b{color:#ffb36b;font-size:1.05rem}
+.live-presence-popup>.btn{width:100%;min-height:48px;border:0;border-radius:12px;background:#f47a24;color:#14251d;font-size:1rem;font-weight:850}
+.live-presence-popup.is-confirmed{display:flex;justify-content:center;align-items:center;border-color:#337746;background:#1d3526}
+.live-presence-popup.is-confirmed>span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#4ba264;color:#fff;font-size:1.25rem;font-weight:900}
+@media(max-width:520px){.live-presence-overlay{padding:58px 12px 12px}.live-presence-popup{padding:18px;border-radius:15px}}
 .live-poll-create{width:100%;min-height:38px;padding:8px 10px;background:#f47a24;border-color:#f47a24;font-size:.78rem}
 .live-poll-form,.live-poll-card{display:grid;gap:9px;padding:12px;border:1px solid #d9e8d9;border-radius:13px;background:rgba(255,255,255,.94);box-shadow:0 6px 18px rgba(23,59,46,.07)}
 .live-poll-form>.row{align-items:center}
