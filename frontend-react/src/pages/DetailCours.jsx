@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { estConnecte, inscrireAuCours, mettreAJourProgressionLecon, obtenirCours, obtenirMesInscriptions, roleActuel } from '../api.js'
+import { estConnecte, inscrireAuCours, listerTousLesCours, mettreAJourProgressionLecon, obtenirCours, obtenirMesInscriptions, roleActuel } from '../api.js'
 import { adapterCours, memoriserCoursConsulte } from '../data/cours.js'
+import CarteCours from '../components/CarteCours.jsx'
 import LiveCours from '../components/LiveCours.jsx'
 
 function sourceVideo(contenu) {
@@ -36,6 +37,9 @@ export default function DetailCours() {
   const [inscriptionEnCours, setInscriptionEnCours] = useState(false)
   const [inscrit, setInscrit] = useState(false)
   const [inscription, setInscription] = useState(null)
+  const [idsCoursInscrits, setIdsCoursInscrits] = useState([])
+  const [autresCours, setAutresCours] = useState([])
+  const [chargementAutresCours, setChargementAutresCours] = useState(false)
   const [leconChoisie, setLeconChoisie] = useState('')
   const [progressionEnCours, setProgressionEnCours] = useState(false)
   const afficherInscription = !['teacher', 'admin'].includes(roleActuel())
@@ -58,6 +62,7 @@ export default function DetailCours() {
           try {
             const inscriptions = await obtenirMesInscriptions()
             const existante = inscriptions.find((item) => item.course_id === id)
+            if (actif) setIdsCoursInscrits(inscriptions.map((item) => String(item.course_id)))
             if (actif && existante) {
               setInscription(existante)
               setInscrit(true)
@@ -74,6 +79,24 @@ export default function DetailCours() {
     return () => { actif = false }
   }, [id])
 
+  useEffect(() => {
+    if (!inscrit || !afficherInscription) return undefined
+    let actif = true
+    setChargementAutresCours(true)
+    listerTousLesCours()
+      .then((resultat) => {
+        if (!actif) return
+        const inscrits = new Set([...idsCoursInscrits, String(id)])
+        setAutresCours(resultat
+          .map(adapterCours)
+          .filter((autreCours) => !inscrits.has(String(autreCours.id)))
+          .slice(0, 3))
+      })
+      .catch(() => { if (actif) setAutresCours([]) })
+      .finally(() => { if (actif) setChargementAutresCours(false) })
+    return () => { actif = false }
+  }, [inscrit, id, afficherInscription, idsCoursInscrits])
+
   async function sInscrire() {
     if (!estConnecte()) {
       navigate(`/login?next=${encodeURIComponent(`/cours/${id}`)}`)
@@ -85,6 +108,7 @@ export default function DetailCours() {
     try {
       const resultat = await inscrireAuCours(id)
       setInscription(resultat)
+      setIdsCoursInscrits((current) => current.includes(String(id)) ? current : [...current, String(id)])
       setInscrit(true)
     } catch (error) {
       setErreur(error.message)
@@ -141,6 +165,7 @@ export default function DetailCours() {
     <>
       <div className="pagehead course-detail-hero">
         <div className="wrap">
+          <Link className="course-back-link" to="/cours">← Tous les cours</Link>
           <span className="chip teal">{cours.categorie}</span>
           <h1 style={{ fontSize: 'clamp(2rem,4vw,3rem)', marginTop: 12 }}>{cours.titre}</h1>
           <p className="muted" style={{ margin: '10px 0 16px', maxWidth: '60ch' }}>{cours.description}</p>
@@ -180,15 +205,32 @@ export default function DetailCours() {
             </div>
             <div className="course-enrollment-label">Accès gratuit</div>
             <p className="sm muted">Inscrivez-vous pour retrouver ce cours dans votre espace apprenant.</p>
-            <button className="btn btn-sun btn-block" style={{ marginTop: 16 }} onClick={sInscrire} disabled={inscriptionEnCours || inscrit}>
-              {inscrit ? 'Inscription réussie' : inscriptionEnCours ? 'Inscription…' : 'S’inscrire à ce cours'}
-            </button>
+            {!inscrit && <button className="btn btn-sun btn-block" style={{ marginTop: 16 }} onClick={sInscrire} disabled={inscriptionEnCours}>
+              {inscriptionEnCours ? 'Inscription…' : 'S’inscrire à ce cours'}
+            </button>}
             {erreur && <p role="alert" className="chip coral" style={{ display: 'block', marginTop: 12, padding: '10px 14px' }}>{erreur}</p>}
-            {inscrit && <Link className="btn btn-ghost btn-block" style={{ marginTop: 12 }} to="/apprenant">Voir mon espace apprenant</Link>}
+            {inscrit && <div className="course-enrollment-success" role="status">
+              <strong>Inscription réussie !</strong>
+              <Link className="btn btn-sun btn-block" to="/cours">Découvrir d’autres cours</Link>
+              <Link className="btn btn-ghost btn-block" to="/apprenant">Voir mon espace apprenant</Link>
+            </div>}
             {!estConnecte() && <p className="sm muted center" style={{ marginTop: 12 }}>Connectez-vous pour vous inscrire.</p>}
           </aside>}
         </div>
       </section>
+      {afficherInscription && inscrit && <section className="course-recommendations" aria-labelledby="course-recommendations-title">
+        <div className="wrap">
+          <div className="course-recommendations-heading">
+            <div><span className="section-kicker">POUR CONTINUER</span><h2 id="course-recommendations-title">Découvrez d’autres cours</h2><p className="muted">Continuez votre parcours avec une autre formation.</p></div>
+            <Link className="btn btn-ghost" to="/cours">Voir tout le catalogue <span aria-hidden="true">→</span></Link>
+          </div>
+          {chargementAutresCours
+            ? <div className="grid g3 catalogue-skeletons" aria-label="Chargement des autres cours"><div className="course-skeleton" /><div className="course-skeleton" /><div className="course-skeleton" /></div>
+            : autresCours.length > 0
+              ? <div className="grid g3 course-recommendations-grid">{autresCours.map((autreCours) => <CarteCours key={autreCours.id} cours={autreCours} />)}</div>
+              : <p className="muted">Il n’y a pas encore d’autre cours à afficher.</p>}
+        </div>
+      </section>}
     </>
   )
 }
