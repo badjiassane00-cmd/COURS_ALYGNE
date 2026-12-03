@@ -69,6 +69,10 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
   const [handRaised, setHandRaised] = useState(false)
   const [screenShareRequests, setScreenShareRequests] = useState([])
   const [shareRequestStatus, setShareRequestStatus] = useState('idle')
+  const [presenceDuration, setPresenceDuration] = useState(30)
+  const [presenceChallenge, setPresenceChallenge] = useState(null)
+  const [presenceParticipants, setPresenceParticipants] = useState({})
+  const [presenceRemaining, setPresenceRemaining] = useState(0)
   const identity = room.localParticipant.identity
   const displayName = profile?.name || room.localParticipant.name || 'Participant'
 
@@ -126,6 +130,25 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
           setPoll(null)
           setVotes({})
           setMyVote(null)
+        } else if (packet.type === 'presence-start' && !teacher && senderId === teacherIdentity
+          && typeof packet.challenge_id === 'string' && Number.isFinite(packet.expires_at)) {
+          setPresenceChallenge({
+            id: packet.challenge_id,
+            durationSeconds: packet.duration_seconds,
+            expiresAt: packet.expires_at,
+            active: packet.expires_at > Date.now(),
+            answered: false,
+          })
+        } else if (packet.type === 'presence-response' && teacher
+          && packet.challenge_id === presenceChallenge?.id
+          && presenceChallenge.active && Date.now() <= presenceChallenge.expiresAt) {
+          setPresenceParticipants((current) => ({
+            ...current,
+            [senderId]: { name: senderName, connected: true, answered: true },
+          }))
+        } else if (packet.type === 'presence-close' && !teacher && senderId === teacherIdentity
+          && packet.challenge_id === presenceChallenge?.id) {
+          setPresenceChallenge((current) => current?.id === packet.challenge_id ? { ...current, active: false, closedByTeacher: true } : current)
         }
       } catch {
         // Ignore data packets that do not match this interaction protocol.
@@ -133,7 +156,7 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
     }
     room.on(RoomEvent.DataReceived, receive)
     return () => { room.off(RoomEvent.DataReceived, receive) }
-  }, [room, teacher, teacherIdentity, poll?.id, onError, identity, onStageHand, onStageReaction])
+  }, [room, teacher, teacherIdentity, poll?.id, presenceChallenge, onError, identity, onStageHand, onStageReaction])
 
   useEffect(() => {
     if (!teacher || !poll) return undefined
@@ -141,6 +164,49 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
     room.on(RoomEvent.ParticipantConnected, resendPoll)
     return () => { room.off(RoomEvent.ParticipantConnected, resendPoll) }
   }, [room, teacher, poll])
+
+  useEffect(() => {
+    if (!presenceChallenge?.active) return undefined
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((presenceChallenge.expiresAt - Date.now()) / 1000))
+      setPresenceRemaining(remaining)
+      if (remaining === 0) {
+        setPresenceChallenge((current) => current?.id === presenceChallenge.id ? { ...current, active: false } : current)
+      }
+    }
+    updateRemaining()
+    const timer = window.setInterval(updateRemaining, 250)
+    return () => window.clearInterval(timer)
+  }, [presenceChallenge?.id, presenceChallenge?.active, presenceChallenge?.expiresAt])
+
+  useEffect(() => {
+    if (!teacher || !presenceChallenge?.active) return undefined
+    const participantConnected = (participant) => {
+      setPresenceParticipants((current) => ({
+        ...current,
+        [participant.identity]: current[participant.identity]
+          ? { ...current[participant.identity], connected: true }
+          : { name: participant.name || participant.identity, connected: true, answered: false },
+      }))
+      void publish({
+        type: 'presence-start',
+        challenge_id: presenceChallenge.id,
+        duration_seconds: presenceChallenge.durationSeconds,
+        expires_at: presenceChallenge.expiresAt,
+      }, [participant.identity])
+    }
+    const participantDisconnected = (participant) => {
+      setPresenceParticipants((current) => current[participant.identity]
+        ? { ...current, [participant.identity]: { ...current[participant.identity], connected: false } }
+        : current)
+    }
+    room.on(RoomEvent.ParticipantConnected, participantConnected)
+    room.on(RoomEvent.ParticipantDisconnected, participantDisconnected)
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, participantConnected)
+      room.off(RoomEvent.ParticipantDisconnected, participantDisconnected)
+    }
+  }, [room, teacher, presenceChallenge?.id, presenceChallenge?.active, presenceChallenge?.durationSeconds, presenceChallenge?.expiresAt])
 
   async function toggleHand() {
     const active = !handRaised
@@ -192,6 +258,46 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
     setPoll(null)
     setVotes({})
     setMyVote(null)
+  }
+
+  async function lancerVerificationPresence(event) {
+    event.preventDefault()
+    const duree = Math.min(300, Math.max(5, Number(presenceDuration) || 30))
+    const challenge = {
+      id: crypto.randomUUID(),
+      durationSeconds: duree,
+      expiresAt: Date.now() + duree * 1000,
+      active: true,
+    }
+    const participants = Object.fromEntries(Array.from(room.remoteParticipants.values(), (participant) => [
+      participant.identity,
+      { name: participant.name || participant.identity, connected: true, answered: false },
+    ]))
+    setPresenceParticipants(participants)
+    setPresenceChallenge(challenge)
+    await publish({
+      type: 'presence-start',
+      challenge_id: challenge.id,
+      duration_seconds: challenge.durationSeconds,
+      expires_at: challenge.expiresAt,
+    })
+  }
+
+  async function repondrePresence() {
+    if (!presenceChallenge?.active || presenceChallenge.answered || Date.now() > presenceChallenge.expiresAt) return
+    setPresenceChallenge((current) => current?.id === presenceChallenge.id ? { ...current, answered: true } : current)
+    await publish({
+      type: 'presence-response',
+      challenge_id: presenceChallenge.id,
+      identity,
+      name: displayName,
+    }, teacherIdentity ? [teacherIdentity] : [])
+  }
+
+  async function fermerVerificationPresence() {
+    if (!presenceChallenge?.active) return
+    setPresenceChallenge((current) => current?.id === presenceChallenge.id ? { ...current, active: false, closedByTeacher: true } : current)
+    await publish({ type: 'presence-close', challenge_id: presenceChallenge.id })
   }
 
   async function demanderPartageEcran() {
@@ -258,6 +364,38 @@ function LiveInteractions({ profile, teacher, teacherIdentity, reactionDock, onE
       </div>, reactionDock)}
       {Object.keys(raisedHands).length > 0 && <div className="live-raised-hands" role="status"><strong>✋ Mains levées</strong><span>{Object.values(raisedHands).join(' · ')}</span></div>}
       {reactions.length > 0 && <div className="live-reaction-feed" aria-live="polite">{reactions.slice(-3).map((reaction) => <span className="live-reaction-toast" key={reaction.id}><b>{reaction.emoji}</b> {reaction.name}</span>)}</div>}
+      <section className="live-presence-check" aria-label="Vérification de présence">
+        {teacher ? <>
+          {!presenceChallenge?.active && <form className="live-presence-launch" onSubmit={lancerVerificationPresence}>
+            <label>Durée du signal (secondes)
+              <input type="number" min="5" max="300" value={presenceDuration} onChange={(event) => setPresenceDuration(event.target.value)} />
+            </label>
+            <button type="submit" className="btn btn-sun btn-block">Je suis là · lancer le signal</button>
+          </form>}
+          {presenceChallenge && <div className="live-presence-results" aria-live="polite">
+            <div className="live-presence-results-heading">
+              <strong>{presenceChallenge.active ? `Répondez dans ${presenceRemaining} s` : 'Résultat de la vérification'}</strong>
+              {presenceChallenge.active && <button type="button" className="btn btn-ghost btn-sm" onClick={fermerVerificationPresence}>Clore</button>}
+            </div>
+            <p>{Object.values(presenceParticipants).filter((participant) => participant.answered).length} sur {Object.keys(presenceParticipants).length} ont répondu</p>
+            {Object.keys(presenceParticipants).length === 0
+              ? <small>Aucun apprenant n’est connecté pour le moment.</small>
+              : <ul>{Object.entries(presenceParticipants).map(([participantIdentity, participant]) => <li key={participantIdentity}>
+                <span>{participant.name}</span>
+                <strong className={participant.answered ? 'is-present' : 'is-absent'}>
+                  {participant.answered ? 'Présent' : participant.connected ? (presenceChallenge.active ? 'En attente' : 'N’a pas répondu') : 'A quitté le live'}
+                </strong>
+              </li>)}</ul>}
+          </div>}
+        </> : presenceChallenge && <div className="live-presence-learner" role="status" aria-live="polite">
+          <strong>Le professeur vérifie les présences</strong>
+          {presenceChallenge.answered
+            ? <p>Merci, votre présence a été signalée.</p>
+            : presenceChallenge.active
+              ? <><p>Cliquez avant la fin du compte à rebours : <b>{presenceRemaining} s</b></p><button type="button" className="btn btn-sun btn-block" onClick={repondrePresence}>Je suis là</button></>
+              : <p>{presenceChallenge.closedByTeacher ? 'Le professeur a terminé la vérification.' : 'Le délai est terminé. Vous n’avez pas répondu à temps.'}</p>}
+        </div>}
+      </section>
       <div className="live-poll-area">
         {teacher && !poll && !showPollForm && <button type="button" className="live-poll-create" onClick={() => setShowPollForm(true)}>＋ Poser une question QCM</button>}
         {teacher && showPollForm && <form className="live-poll-form" onSubmit={lancerQuestion}>
