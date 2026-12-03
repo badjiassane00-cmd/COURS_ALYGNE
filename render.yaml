@@ -40,7 +40,7 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: EMAIL_VERIFICATION_REQUIRED
-        value: "false"
+        value: "true"
       - key: AUTH_EXPOSE_DEBUG_TOKENS
         value: "false"
       - key: MAIL_DRIVER
