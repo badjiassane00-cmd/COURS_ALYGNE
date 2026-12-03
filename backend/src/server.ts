@@ -28,6 +28,8 @@ async function bootstrap(): Promise<void> {
 }
 
 bootstrap().catch((error) => {
-  logger.fatal({ error }, 'Impossible de démarrer le serveur.')
+  // Pino serializes Error objects through the `err` key; using `error` hides
+  // the message and stack, which makes production startup failures opaque.
+  logger.fatal({ err: error }, 'Impossible de démarrer le serveur.')
   process.exit(1)
 })
