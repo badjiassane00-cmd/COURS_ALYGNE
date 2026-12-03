@@ -47,6 +47,12 @@ services:
         value: brevo
       - key: BREVO_API_KEY
         sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
       - key: MAIL_FROM
         value: Alygne <badjiassane00@gmail.com>
 

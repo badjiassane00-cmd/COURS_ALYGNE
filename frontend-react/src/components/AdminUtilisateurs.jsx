@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   creerUtilisateur,
   listerUtilisateurs,
@@ -20,6 +20,7 @@ const FORMULAIRE_INITIAL = {
   is_active: true,
   email_verified: false,
 }
+const UTILISATEURS_PAR_PAGE = 10
 
 function dateLisible(value) {
   if (!value) return 'Jamais'
@@ -29,7 +30,7 @@ function dateLisible(value) {
 
 export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRoleTotalsChange }) {
   const [utilisateurs, setUtilisateurs] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, per_page: 20, total: 0, total_pages: 0 })
+  const [pagination, setPagination] = useState({ page: 1, per_page: UTILISATEURS_PAR_PAGE, total: 0, total_pages: 0 })
   const [page, setPage] = useState(1)
   const [recherche, setRecherche] = useState('')
   const [rechercheAppliquee, setRechercheAppliquee] = useState('')
@@ -51,6 +52,14 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
   const [chargementDetail, setChargementDetail] = useState(false)
   const [version, setVersion] = useState(0)
   const [confirmation, setConfirmation] = useState(null)
+  const paginationHautRef = useRef(null)
+
+  function changerPageEtRevenirALaPagination(nouvellePage) {
+    setPage(nouvellePage)
+    window.requestAnimationFrame(() => {
+      paginationHautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 
   useEffect(() => {
     if (!confirmation) return undefined
@@ -67,7 +76,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
     setErreur('')
     const filtres = {
       page,
-      per_page: 20,
+      per_page: UTILISATEURS_PAR_PAGE,
       ...(rechercheAppliquee ? { search: rechercheAppliquee } : {}),
       ...(roleFiltre ? { role: roleFiltre } : {}),
       ...(actifFiltre ? { is_active: actifFiltre === 'true' } : {}),
@@ -77,7 +86,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
       .then((resultat) => {
         if (!actif) return
         setUtilisateurs(resultat.utilisateurs)
-        setPagination(resultat.pagination ?? { page, per_page: 20, total: resultat.utilisateurs.length, total_pages: 1 })
+        setPagination(resultat.pagination ?? { page, per_page: UTILISATEURS_PAR_PAGE, total: resultat.utilisateurs.length, total_pages: 1 })
       })
       .catch((error) => { if (actif) setErreur(error.message) })
       .finally(() => { if (actif) setChargement(false) })
@@ -231,6 +240,16 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
     setRechercheAppliquee(valeur)
   }
 
+  const paginationUtilisateurs = <Pagination
+    page={page}
+    pageCount={Math.max(1, pagination.total_pages ?? 1)}
+    total={pagination.total ?? 0}
+    start={pagination.total ? (page - 1) * (pagination.per_page ?? UTILISATEURS_PAR_PAGE) + 1 : 0}
+    end={Math.min(page * (pagination.per_page ?? UTILISATEURS_PAR_PAGE), pagination.total ?? 0)}
+    onPageChange={changerPageEtRevenirALaPagination}
+    label="utilisateurs"
+  />
+
   return (
     <section className="admin-users" style={{ padding: 0 }}>
       <div className="bar" style={{ marginBottom: 16 }}>
@@ -272,6 +291,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
         </div>
       </div>
 
+      <div ref={paginationHautRef} className="admin-users-pagination-anchor">{paginationUtilisateurs}</div>
       <div className="card tw admin-user-table" aria-busy={chargement}>
         {chargement ? <p className="muted">Chargement des comptes…</p> : utilisateurs.length === 0 ? <p className="muted">Aucun utilisateur ne correspond à ces critères.</p> : (
           <table>
@@ -300,17 +320,7 @@ export default function AdminUtilisateurs({ currentUserId, onTotalChange, onRole
         )}
       </div>
 
-      <div aria-busy={chargement}>
-        <Pagination
-          page={page}
-          pageCount={Math.max(1, pagination.total_pages ?? 1)}
-          total={pagination.total ?? 0}
-          start={pagination.total ? (page - 1) * (pagination.per_page ?? 20) + 1 : 0}
-          end={Math.min(page * (pagination.per_page ?? 20), pagination.total ?? 0)}
-          onPageChange={setPage}
-          label="utilisateurs"
-        />
-      </div>
+      {paginationUtilisateurs}
       <p className="sm muted admin-self-note">Pour éviter de perdre l’accès à l’administration, les actions sur votre propre rôle, compte et sessions sont désactivées.</p>
       {confirmation && <div className="admin-confirm-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmation(null) }}>
         <section className="admin-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-description">

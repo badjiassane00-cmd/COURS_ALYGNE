@@ -156,6 +156,27 @@ export async function obtenirMonProfil() {
   return resultat.data
 }
 
+export async function modifierMonProfil(profil) {
+  const resultat = await requeteAuthentifiee('/api/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(profil),
+  })
+  return resultat.data
+}
+
+export async function obtenirSignaturePhotoProfil() {
+  const resultat = await requeteAuthentifiee('/api/auth/profile/avatar-signature', { method: 'POST' })
+  return resultat.data
+}
+
+export async function modifierMonEmail(email, current_password) {
+  const resultat = await requeteAuthentifiee('/api/auth/email/change', {
+    method: 'POST',
+    body: JSON.stringify({ email, current_password }),
+  })
+  return resultat.data
+}
+
 export async function obtenirMesInscriptions() {
   const resultat = await requeteAuthentifiee('/api/enrollments/me')
   return resultat.data

@@ -6,6 +6,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  UpdateProfileInput,
 } from './auth.schema.js'
 import { AuthService } from './auth.service.js'
 
@@ -62,8 +63,14 @@ export const AuthController = {
   },
 
   async updateProfile(request: Request, response: Response) {
-    const { name } = request.validated?.body as { name: string }
-    return sendSuccess(response, await service.updateProfile(request.auth!.userId, name))
+    return sendSuccess(response, await service.updateProfile(
+      request.auth!.userId,
+      request.validated?.body as UpdateProfileInput,
+    ))
+  },
+
+  async profileAvatarUploadSignature(request: Request, response: Response) {
+    return sendSuccess(response, await service.profileAvatarUploadSignature(request.auth!.userId))
   },
 
   async changePassword(request: Request, response: Response) {

@@ -44,6 +44,12 @@ const recoveryLimiter = createRateLimiter({
   keyGenerator: identityRateLimitKey,
 })
 
+const avatarUploadLimiter = createRateLimiter({
+  windowMs: 60 * 60_000,
+  limit: 12,
+  keyGenerator: identityRateLimitKey,
+})
+
 authRouter.post(
   '/register',
   registerLimiter,
@@ -84,6 +90,7 @@ authRouter.patch(
   validateBody(updateProfileSchema),
   asyncHandler(AuthController.updateProfile),
 )
+authRouter.post('/profile/avatar-signature', avatarUploadLimiter, asyncHandler(AuthController.profileAvatarUploadSignature))
 authRouter.patch(
   '/password',
   validateBody(changePasswordSchema),

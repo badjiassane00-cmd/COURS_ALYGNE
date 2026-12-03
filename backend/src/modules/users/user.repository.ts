@@ -12,6 +12,11 @@ export interface CreateUserRecord {
   emailVerifiedAt?: Date | null
 }
 
+export interface UpdateUserProfileRecord {
+  name?: string
+  avatarUrl?: string | null
+}
+
 export interface ListUsersInput {
   page: number
   perPage: number
@@ -31,6 +36,7 @@ export interface IUserRepository {
   findByEmail(email: string): Promise<User | null>
   create(data: CreateUserRecord): Promise<User>
   updateName(id: string, name: string): Promise<User | null>
+  updateProfile(id: string, data: UpdateUserProfileRecord): Promise<User | null>
   changeEmail(id: string, email: string): Promise<User | null>
   markEmailVerified(id: string, at: Date): Promise<User | null>
   recordLoginFailure(id: string, attempts: number, lockedUntil: Date | null): Promise<void>
@@ -61,6 +67,11 @@ export class UserRepository implements IUserRepository {
   async updateName(id: string, name: string): Promise<User | null> {
     const user = await this.findById(id)
     return user ? user.update({ name }) : null
+  }
+
+  async updateProfile(id: string, data: UpdateUserProfileRecord): Promise<User | null> {
+    const user = await this.findById(id)
+    return user ? user.update(data) : null
   }
 
   async changeEmail(id: string, email: string): Promise<User | null> {

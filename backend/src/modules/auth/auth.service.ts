@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { env } from '../../config/env.js'
 import { logger } from '../../config/logger.js'
 import {
@@ -6,6 +6,7 @@ import {
   ConflictError,
   ForbiddenError,
   GoneError,
+  AppError,
   NotFoundError,
   TooManyRequestsError,
   UnauthorizedError,
@@ -31,6 +32,7 @@ import type {
   LoginInput,
   RegisterInput,
   ResetPasswordInput,
+  UpdateProfileInput,
 } from './auth.schema.js'
 import {
   AuthAuditRepository,
@@ -225,13 +227,50 @@ export class AuthService {
     return {
       ...(await this.requireUser(userId)).toSafeJSON(),
       email_verification_required: env.EMAIL_VERIFICATION_REQUIRED,
+      avatar_upload_enabled: Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET),
     }
   }
 
-  async updateProfile(userId: string, name: string) {
-    const user = await this.users.updateName(userId, name)
+  async updateProfile(userId: string, input: UpdateProfileInput) {
+    const user = await this.users.updateProfile(userId, {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.avatar_url !== undefined ? { avatarUrl: input.avatar_url } : {}),
+    })
     if (!user) throw new NotFoundError('Utilisateur introuvable.')
     return user.toSafeJSON()
+  }
+
+  async profileAvatarUploadSignature(userId: string) {
+    if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+      throw new AppError(
+        503,
+        'AVATAR_STORAGE_NOT_CONFIGURED',
+        'Le stockage des photos n’est pas configuré. Ajoutez les identifiants Cloudinary au backend.',
+      )
+    }
+
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const params = {
+      folder: 'netschool/profile-photos',
+      overwrite: 'true',
+      public_id: `user-${userId}`,
+      timestamp,
+      transformation: 'c_fill,g_face,h_320,w_320,q_auto',
+    }
+    const serialized = Object.entries(params)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('&')
+    const signature = createHash('sha1')
+      .update(`${serialized}${env.CLOUDINARY_API_SECRET}`)
+      .digest('hex')
+
+    return {
+      ...params,
+      signature,
+      api_key: env.CLOUDINARY_API_KEY,
+      cloud_name: env.CLOUDINARY_CLOUD_NAME,
+    }
   }
 
   async changePassword(userId: string, input: ChangePasswordInput, context: SessionContext) {

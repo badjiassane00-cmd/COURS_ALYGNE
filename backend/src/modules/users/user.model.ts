@@ -14,6 +14,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare id: CreationOptional<string>
   declare name: string
   declare email: string
+  declare avatarUrl: CreationOptional<string | null>
   declare passwordHash: string
   declare role: CreationOptional<UserRole>
   declare isActive: CreationOptional<boolean>
@@ -32,6 +33,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
         id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
         name: { type: DataTypes.STRING(120), allowNull: false },
         email: { type: DataTypes.STRING(190), allowNull: false, unique: 'users_email_uq' },
+        avatarUrl: { type: DataTypes.STRING(2048), allowNull: true, field: 'avatar_url' },
         passwordHash: { type: DataTypes.STRING(255), allowNull: false, field: 'password_hash' },
         role: { type: DataTypes.ENUM(...USER_ROLES), allowNull: false, defaultValue: 'learner' },
         isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true, field: 'is_active' },
@@ -64,6 +66,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
       id: this.id,
       name: this.name,
       email: this.email,
+      avatar_url: this.avatarUrl,
       role: this.role,
       is_active: this.isActive,
       email_verified: this.emailVerifiedAt !== null,

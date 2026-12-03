@@ -4,8 +4,10 @@ import { createPortal } from 'react-dom'
 import { Chat, ControlBar, GridLayout, LayoutContextProvider, LiveKitRoom, ParticipantTile, RoomAudioRenderer, VideoTrack, useRoomContext, useTracks } from '@livekit/components-react'
 import { RoomEvent, Track } from 'livekit-client'
 import { annulerDemandeAccesLivePublic, annulerMaDemandeAccesLive, demanderAccesLivePublic, estConnecte, obtenirLive, obtenirMonProfil, obtenirStatutDemandeLivePublic, rejoindreLive, rejoindreLivePublic, terminerLive } from '../api.js'
+import usePagination from '../hooks/usePagination.js'
 
 const LIVE_TOPIC = 'netschool-live-interactions'
+const LIVE_CAMERAS_PAR_PAGE = 4
 
 // LiveKit's built-in Chat and ControlBar currently render English labels without
 // exposing a locale prop. Keep the native controls and localize their DOM text,
@@ -338,7 +340,6 @@ function LivePrejoin({ onJoin, onCancel }) {
 }
 
 function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
-  const [shareExpanded, setShareExpanded] = useState(false)
   const [stageHands, setStageHands] = useState({})
   const [stageReactions, setStageReactions] = useState([])
   const roomLayoutRef = useRef(null)
@@ -361,6 +362,7 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
   ], { onlySubscribed: false })
   const screenShareTrack = tracks.find((track) => track.source === Track.Source.ScreenShare)
   const cameraTracks = tracks.filter((track) => track.source === Track.Source.Camera)
+  const cameraPagination = usePagination(cameraTracks, LIVE_CAMERAS_PAR_PAGE)
 
   useEffect(() => {
     const root = roomLayoutRef.current
@@ -371,55 +373,7 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (!screenShareTrack) {
-      if (document.fullscreenElement === roomLayoutRef.current) void document.exitFullscreen().catch(() => {})
-      setShareExpanded(false)
-    }
-  }, [screenShareTrack])
-
-  useEffect(() => {
-    function synchronizeFullscreen() {
-      if (document.fullscreenElement) {
-        setShareExpanded(document.fullscreenElement === roomLayoutRef.current)
-      } else if (roomLayoutRef.current?.dataset.fullscreenRequested === 'true') {
-        roomLayoutRef.current.dataset.fullscreenRequested = 'false'
-        setShareExpanded(false)
-      }
-    }
-    function leaveCssFullscreen(event) {
-      if (event.key === 'Escape' && !document.fullscreenElement && roomLayoutRef.current?.dataset.fullscreenRequested === 'true') {
-        roomLayoutRef.current.dataset.fullscreenRequested = 'false'
-        setShareExpanded(false)
-      }
-    }
-    document.addEventListener('fullscreenchange', synchronizeFullscreen)
-    window.addEventListener('keydown', leaveCssFullscreen)
-    return () => {
-      document.removeEventListener('fullscreenchange', synchronizeFullscreen)
-      window.removeEventListener('keydown', leaveCssFullscreen)
-    }
-  }, [])
-
-  async function toggleExpandedShare() {
-    if (shareExpanded) {
-      if (document.fullscreenElement === roomLayoutRef.current) {
-        await document.exitFullscreen().catch(() => {})
-      }
-      roomLayoutRef.current?.setAttribute('data-fullscreen-requested', 'false')
-      setShareExpanded(false)
-      return
-    }
-
-    setShareExpanded(true)
-    const layout = roomLayoutRef.current
-    if (layout?.requestFullscreen) {
-      layout.setAttribute('data-fullscreen-requested', 'true')
-      try { await layout.requestFullscreen() } catch { /* Le mode plein écran CSS prend le relais. */ }
-    }
-  }
-
-  return <LayoutContextProvider><div ref={roomLayoutRef} lang="fr" className={`livekit-room-layout${shareExpanded ? ' is-share-expanded' : ''}`}>
+  return <LayoutContextProvider><div ref={roomLayoutRef} lang="fr" className="livekit-room-layout">
     <header className="livekit-header">
       <strong className="livekit-live-status"><span aria-hidden="true">●</span> <span>En direct</span></strong>
       <div className="row livekit-header-actions">
@@ -427,29 +381,25 @@ function LiveMeeting({ live, teacher, profile, onEnd, onError }) {
         {teacher && <button className="btn btn-coral" onClick={onEnd}>Terminer le direct</button>}
       </div>
     </header>
-    <div className={`livekit-meeting-content${shareExpanded ? ' is-share-expanded' : ''}`}>
+    <div className="livekit-meeting-content">
       <section className="livekit-stage" aria-label="Vidéo de la réunion">
-        <div className={`livekit-stage-video${shareExpanded && screenShareTrack ? ' is-share-expanded' : ''}`}>
-          {shareExpanded && screenShareTrack
-            ? <div className="livekit-expanded-share"><VideoTrack trackRef={screenShareTrack} /></div>
-            : screenShareTrack
-              ? <div className="live-presentation-layout">
-                <div className="live-presentation-main"><VideoTrack trackRef={screenShareTrack} /></div>
-                {cameraTracks.length > 0 && <div className="live-presentation-cameras"><GridLayout tracks={cameraTracks}><ParticipantTile /></GridLayout></div>}
-              </div>
-              : cameraTracks.length > 0
-                ? <GridLayout tracks={cameraTracks}><ParticipantTile /></GridLayout>
-                : <div className="live-stage-empty"><span aria-hidden="true">◉</span><strong>La caméra est désactivée</strong><small>Vous pouvez suivre les commentaires et le partage d’écran.</small></div>}
-          {!shareExpanded && <>
-            {Object.keys(stageHands).length > 0 && <div className="live-stage-hands" aria-live="polite">✋ {Object.values(stageHands).slice(0, 3).join(' · ')}{Object.keys(stageHands).length > 3 ? ` +${Object.keys(stageHands).length - 3}` : ''}</div>}
-            <div className="live-stage-reactions" aria-live="polite">{stageReactions.slice(-4).map((reaction) => <span className="live-stage-reaction" key={reaction.id} title={reaction.name}>{reaction.emoji}<small>{reaction.name}</small></span>)}</div>
-          </>}
-          {screenShareTrack && <button
-            type="button"
-            className="btn btn-ghost livekit-share-expand"
-            onClick={toggleExpandedShare}
-            aria-pressed={shareExpanded}
-          >{shareExpanded ? 'Réduire le partage' : 'Plein écran'}</button>}
+        <div className="livekit-stage-video">
+          {screenShareTrack
+            ? <div className="live-presentation-layout">
+              <div className="live-presentation-main"><VideoTrack trackRef={screenShareTrack} /></div>
+              {cameraTracks.length > 0 && <div className="live-presentation-cameras"><GridLayout tracks={cameraPagination.items}><ParticipantTile /></GridLayout></div>}
+            </div>
+            : cameraTracks.length > 0
+              ? <GridLayout tracks={cameraPagination.items}><ParticipantTile /></GridLayout>
+              : <div className="live-stage-empty"><span aria-hidden="true">◉</span><strong>La caméra est désactivée</strong><small>Vous pouvez suivre les commentaires et le partage d’écran.</small></div>}
+          {Object.keys(stageHands).length > 0 && <div className="live-stage-hands" aria-live="polite">✋ {Object.values(stageHands).slice(0, 3).join(' · ')}{Object.keys(stageHands).length > 3 ? ` +${Object.keys(stageHands).length - 3}` : ''}</div>}
+          <div className="live-stage-reactions" aria-live="polite">{stageReactions.slice(-4).map((reaction) => <span className="live-stage-reaction" key={reaction.id} title={reaction.name}>{reaction.emoji}<small>{reaction.name}</small></span>)}</div>
+          {cameraPagination.total > LIVE_CAMERAS_PAR_PAGE && <nav className="live-camera-pagination" aria-label="Pagination des participants avec caméra">
+            <span>{cameraPagination.start}–{cameraPagination.end} / {cameraPagination.total} caméras</span>
+            <button type="button" disabled={cameraPagination.page <= 1} onClick={() => cameraPagination.setPage((current) => Math.max(1, current - 1))}>Précédent</button>
+            <strong aria-live="polite">{cameraPagination.page} / {cameraPagination.pageCount}</strong>
+            <button type="button" disabled={cameraPagination.page >= cameraPagination.pageCount} onClick={() => cameraPagination.setPage((current) => Math.min(cameraPagination.pageCount, current + 1))}>Suivant</button>
+          </nav>}
         </div>
         <ControlBar
           variation="verbose"

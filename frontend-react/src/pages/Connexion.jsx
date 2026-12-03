@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { roleActuel, seConnecter, enregistrerSession } from '../api.js'
 import { ACCUEIL_PAR_ROLE } from '../router/roles.js'
 import ChampMotDePasse from '../components/ChampMotDePasse.jsx'
 
 export default function Connexion() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [parametres] = useSearchParams()
   const [email, setEmail] = useState('')
   const [motDePasse, setMotDePasse] = useState('')
@@ -43,6 +44,7 @@ export default function Connexion() {
         <form onSubmit={soumettre}>
           <h1 style={{ fontSize: '2.2rem' }}>Bon retour</h1>
           <p className="muted" style={{ margin: '6px 0 24px' }}>Connectez-vous pour reprendre vos cours.</p>
+          {location.state?.message && <p role="status" className="chip teal" style={{ display: 'block', marginBottom: 16, padding: '10px 14px' }}>{location.state.message}</p>}
           <div className="field">
             <label htmlFor="email">E-mail</label>
             <input id="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />

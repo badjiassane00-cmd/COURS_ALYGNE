@@ -268,14 +268,14 @@ export default function TableauDeBord({ titre }) {
             : <a key={item.href} href={item.href}><i aria-hidden="true">{item.icon}</i>{item.label}</a>)}
         </nav>
         <div className="dashboard-sidebar-bottom">
-          <div className="dashboard-sidebar-profile"><span>{initialesProfil}</span><div><strong>{nomAffiche}</strong><small>{role === 'teacher' ? 'Formateur' : role === 'admin' ? 'Administrateur' : 'Apprenant'}</small></div></div>
+          <Link className="dashboard-sidebar-profile dashboard-profile-link" to="/profil"><span>{profil?.avatar_url ? <img className="dashboard-avatar-image" src={profil.avatar_url} alt="" /> : initialesProfil}</span><div><strong>{nomAffiche}</strong><small>Modifier mon profil</small></div></Link>
           <button type="button" onClick={quitterEspace}><i aria-hidden="true">↪</i>Se déconnecter</button>
         </div>
       </aside>
       <main className="dashboard-main" id="overview">
         <header className="dashboard-topbar">
           <label className="dashboard-search"><span aria-hidden="true">⌕</span><input aria-label="Rechercher dans cet espace" value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder={role === 'admin' ? 'Rechercher une formation…' : 'Rechercher un cours…'} /><kbd>⌘ K</kbd></label>
-          <div className="dashboard-topbar-right"><span className="dashboard-topbar-date">{new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</span><div className="dashboard-profile-chip"><span>{initialesProfil}</span><div><strong>{nomAffiche}</strong><small>{role === 'teacher' ? 'Formateur' : role === 'admin' ? 'Administrateur' : 'Apprenant'}</small></div></div></div>
+          <div className="dashboard-topbar-right"><span className="dashboard-topbar-date">{new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</span><Link className="dashboard-profile-chip dashboard-profile-link" to="/profil"><span>{profil?.avatar_url ? <img className="dashboard-avatar-image" src={profil.avatar_url} alt="" /> : initialesProfil}</span><div><strong>{nomAffiche}</strong><small>Mon profil</small></div></Link></div>
         </header>
         <div className="dashboard-content">
         <div className="dashboard-welcome" id="overview-hero">

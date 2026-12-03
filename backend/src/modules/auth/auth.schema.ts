@@ -66,7 +66,12 @@ export const resetPasswordSchema = z
   .superRefine(passwordsMatch)
 
 export const verifyEmailSchema = z.object({ token: z.string().min(32).max(256) })
-export const updateProfileSchema = z.object({ name: z.string().trim().min(2).max(120) })
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  avatar_url: z.union([z.url().max(2048), z.null()]).optional(),
+}).refine((profile) => profile.name !== undefined || profile.avatar_url !== undefined, {
+  message: 'Modifiez au moins le nom ou la photo de profil.',
+})
 
 export const changePasswordSchema = z
   .object({
@@ -93,3 +98,4 @@ export type LoginInput = z.infer<typeof loginSchema>
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>
 export type ChangeEmailInput = z.infer<typeof changeEmailSchema>
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>

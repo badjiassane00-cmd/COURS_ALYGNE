@@ -22,6 +22,7 @@ import type {
   GuardedUserUpdate,
   IUserRepository,
   ListUsersInput,
+  UpdateUserProfileRecord,
 } from '../../modules/users/user.repository.js'
 
 initializeModels()
@@ -68,6 +69,12 @@ export class InMemoryUserRepository implements IUserRepository {
   async updateName(id: string, name: string): Promise<User | null> {
     const user = await this.findById(id)
     if (user) user.set({ name, updatedAt: new Date() })
+    return user
+  }
+
+  async updateProfile(id: string, data: UpdateUserProfileRecord): Promise<User | null> {
+    const user = await this.findById(id)
+    if (user) user.set({ ...data, updatedAt: new Date() })
     return user
   }
 

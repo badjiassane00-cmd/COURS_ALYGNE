@@ -3,6 +3,7 @@ import ListeCours from '../pages/ListeCours.jsx'
 import DetailCours from '../pages/DetailCours.jsx'
 import Connexion from '../pages/Connexion.jsx'
 import Inscription from '../pages/Inscription.jsx'
+import Profil from '../pages/Profil.jsx'
 import VerificationEmail from '../pages/VerificationEmail.jsx'
 import BoundaryErreur from '../components/BoundaryErreur.jsx'
 
@@ -24,6 +25,7 @@ export const routes = [
   { path: '/login', element: <Connexion />, acces: 'invite', miseEnPage: 'nu' },
   { path: '/register', element: <Inscription />, acces: 'invite', miseEnPage: 'nu' },
   { path: '/verify-email', element: <VerificationEmail />, acces: 'public', miseEnPage: 'public' },
+  { path: '/profil', element: <Profil />, acces: 'connecte', miseEnPage: 'nu' },
   { path: '/live/:sessionId', element: <BoundaryErreur><Suspense fallback={<main className="livekit-entry"><p className="muted">Chargement du live…</p></main>}><LiveRoom /></Suspense></BoundaryErreur>, acces: 'public', miseEnPage: 'nu' },
 
   // { path: '/bonjour', element: <Bonjour />, acces: 'public', miseEnPage: 'nu' },
